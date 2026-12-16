@@ -132,7 +132,7 @@ Content-Type: application/json
 }
 ```
 
-可运行 Python 调用示例见 `demo.py`。浏览器单文件测试页见 `demos/rpc_test.html`。打开该 HTML 文件后，可直接连接 WebSocket、调用 `register` 保存页面内置方法/参数，并通过 GET/POST 按钮验证调用链路。页面内嵌客户端源码、测试函数与脚本，不依赖额外 CSS/JS 文件，也无需启动 HTML 服务。
+可运行 Python 调用示例见 `demo.py`。浏览器注入与注册测试台见 `demos/rpc_test.html`。打开该 HTML 文件后，页面会在本地测试 iframe 中加载内嵌的 `WebSocketClient.js`，支持注入本地 `.js` 文件、调用 `register` 注册全局方法/参数、验证闭包 getter 与闭包方法，并直接本地执行已注册 API 进行加解密测试。该测试台不连接 WebSocket、不调用 FastAPI，也无需启动 HTML 服务。
 
 ## 兼容性
 
@@ -147,7 +147,7 @@ simplified-rpc/
 ├── demo.py              # Python GET/POST 调用示例
 ├── .gitignore           # 忽略 Python 缓存和本地虚拟环境
 ├── demos/
-│   └── rpc_test.html       # 可直接打开的单文件浏览器测试页面
+│   └── rpc_test.html       # 本地 JS 注入、register、闭包与加解密测试台
 ├── tests/
 │   ├── test_server_interface.py  # 服务端接口与路由测试
 │   └── websocket_client.test.js  # 浏览器 register 与调用测试
@@ -166,6 +166,6 @@ node --test tests/websocket_client.test.js
 
 - 当前 FastAPI 和 WebSocket 服务没有鉴权；不要直接暴露到不可信网络。
 - 字符串表达式通过动态代码执行实现；若页面 CSP 禁止 `unsafe-eval`，通过表达式调用 register 可能不可用，此时可传入函数引用/getter。请只在 register 中使用可信表达式，不要让不可信调用方控制 register 内容。
-- 闭包函数和 getter 依赖调用 register 时的浏览器 JavaScript 执行上下文；刷新页面后需要重新注入、调用 register 并连接。
+- 闭包函数和 getter 依赖调用 register 时的浏览器 JavaScript 执行上下文；刷新页面后需要重新注入、调用 register 并连接。`demos/rpc_test.html` 中注入的脚本运行于同源 iframe，并非安全沙箱，只应注入可信代码。
 - 服务端 API 目录只包含名称和类型元数据，不包含函数实现、闭包变量或参数签名。
 - WebSocket 任务默认等待浏览器响应最多 10 秒。

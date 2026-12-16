@@ -3,77 +3,176 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>浏览器 RPC 单文件测试页</title>
+    <title>RPC 注入与注册测试台</title>
     <style>
-        body { max-width: 820px; margin: 24px auto; padding: 0 16px; font: 16px/1.6 sans-serif; }
-        fieldset { margin: 16px 0; }
-        label { display: inline-block; margin: 6px 12px 6px 0; }
-        input { min-width: 220px; padding: 5px; }
-        button { margin: 5px; padding: 6px 10px; }
-        pre { min-height: 100px; padding: 12px; overflow-wrap: anywhere; background: #f3f3f3; white-space: pre-wrap; }
+        :root { color-scheme: light; font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: #172033; background: #f4f6fa; }
+        * { box-sizing: border-box; }
+        body { max-width: 1120px; margin: 0 auto; padding: 28px 20px 48px; }
+        h1, h2, h3, p { margin-top: 0; }
+        h1 { margin-bottom: 6px; font-size: clamp(26px, 4vw, 36px); letter-spacing: -.03em; }
+        h2 { margin-bottom: 8px; font-size: 19px; }
+        p { color: #596579; }
+        code, textarea, input, select, button { font: inherit; }
+        code { padding: 1px 5px; border-radius: 5px; background: #edf0f6; color: #33415c; }
+        header { margin-bottom: 20px; }
+        .lead { max-width: 780px; margin-bottom: 12px; }
+        .status { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #536176; font-size: 13px; }
+        .status::before { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; content: ""; }
+        .status.ready::before { background: #16a34a; }
+        .status.error::before { background: #dc2626; }
+        .panel { margin: 16px 0; padding: 20px; border: 1px solid #e0e5ed; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgb(20 36 66 / 4%); }
+        .panel > p:last-child { margin-bottom: 0; }
+        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+        .grid .panel { margin: 0; }
+        .row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 12px 0; }
+        label { display: grid; gap: 5px; min-width: 150px; flex: 1 1 190px; color: #3c485c; font-size: 13px; font-weight: 600; }
+        input, select, textarea { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #cbd3df; border-radius: 8px; background: #fff; color: #172033; }
+        textarea { min-height: 94px; resize: vertical; font: 13px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
+        textarea.code { min-height: 180px; }
+        button { min-height: 38px; padding: 8px 13px; border: 1px solid #c7d0de; border-radius: 8px; background: #f8fafc; color: #1e293b; cursor: pointer; font-weight: 650; }
+        button:hover { background: #eef3fa; }
+        button.primary { border-color: #2557d6; background: #285be0; color: #fff; }
+        button.primary:hover { background: #1e4dc5; }
+        button.danger { color: #b42318; }
+        .hint { margin: 8px 0 0; font-size: 13px; }
+        .warning { padding: 10px 12px; border-left: 3px solid #e5a000; border-radius: 5px; background: #fff8e6; color: #72520b; font-size: 13px; }
+        .file-name { align-self: center; color: #667085; font-size: 13px; }
+        .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .output { min-height: 170px; max-height: 420px; overflow: auto; padding: 13px; border: 1px solid #26344a; border-radius: 9px; background: #111827; color: #dbeafe; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .empty { color: #8fa0b9; }
+        #testFrameHost { position: absolute; width: 0; height: 0; overflow: hidden; }
+        @media (max-width: 720px) { body { padding: 20px 12px 36px; } .panel { padding: 16px; } .grid, .split { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
-    <h1>浏览器 RPC 测试页</h1>
-    <p>直接打开此 HTML 文件即可，无需启动 HTML 服务。请先运行 <code>server_interface.py</code>，再连接并调用 register 暴露下面的测试接口。</p>
+    <header>
+        <h1>RPC 注入与注册测试台</h1>
+        <p class="lead">用于本地验证 <code>WebSocketClient.js</code> 的脚本注入、<code>register</code> 注册、加解密方法和闭包读取。直接打开本文件即可；本页不会连接 WebSocket，也不会调用 FastAPI 接口。</p>
+        <div id="contextStatus" class="status">正在初始化本地 JavaScript 环境…</div>
+    </header>
 
-    <fieldset>
-        <legend>连接配置</legend>
-        <label>WebSocket 地址
-            <input id="wsBase" value="ws://127.0.0.1:8765" autocomplete="url">
-        </label>
-        <label>client_id
-            <input id="clientId" value="rpc-test">
-        </label>
-        <label>project_type
-            <input id="projectType" value="single-html">
-        </label>
-        <label>FastAPI 地址
-            <input id="apiBase" value="http://127.0.0.1:60001" autocomplete="url">
-        </label>
-        <div>
-            <button id="connectButton" type="button">连接 WebSocket</button>
-            <button id="closeButton" type="button">断开连接</button>
-            <button id="registerButton" type="button">register 页面测试接口</button>
-            <button id="catalogButton" type="button">读取接口目录</button>
+    <main>
+        <section class="panel">
+            <h2>1. 注入 JavaScript 文件</h2>
+            <p>页面会先在隐藏测试环境中加载项目客户端。选择一个或多个普通 <code>.js</code> 文件后，脚本会按选择顺序注入；注入脚本可直接调用 <code>register(name, value, kind)</code>。</p>
+            <div class="row">
+                <label>选择 JS 文件
+                    <input id="scriptFiles" type="file" accept=".js,text/javascript,application/javascript" multiple>
+                </label>
+                <button id="injectFilesButton" class="primary" type="button">注入所选文件</button>
+                <button id="resetContextButton" class="danger" type="button">重置测试环境</button>
+                <span id="fileNames" class="file-name">尚未选择文件</span>
+            </div>
+            <p class="warning">只注入你信任的脚本。测试 iframe 与本页同源，并非安全沙箱；注入代码可以访问本页及同源浏览器能力。此功能用于逻辑验证，不模拟目标站点的 CSP、登录态或真实站点隔离策略。</p>
+        </section>
+
+        <div class="grid">
+            <section class="panel">
+                <h2>2. 手动注册全局方法/参数</h2>
+                <p class="hint">适用于测试环境中已存在的全局变量或函数。闭包值请在注入脚本的闭包内部调用 <code>register</code>。</p>
+                <div class="row">
+                    <label>注册名称
+                        <input id="registerName" value="demo-encrypt" autocomplete="off">
+                    </label>
+                    <label>类型
+                        <select id="registerKind">
+                            <option value="method">方法 method</option>
+                            <option value="parameter">参数 parameter</option>
+                        </select>
+                    </label>
+                </div>
+                <label>全局表达式
+                    <input id="registerExpression" value="window.encrypt" autocomplete="off" spellcheck="false">
+                </label>
+                <div class="row">
+                    <button id="registerExpressionButton" class="primary" type="button">调用 register 注册</button>
+                </div>
+            </section>
+
+            <section class="panel">
+                <h2>3. 闭包注册测试</h2>
+                <p class="hint">示例在注入代码内部创建闭包，并分别注册闭包参数 getter 和闭包方法。更新变量后再次本地读取/调用，可确认保留的是实时闭包引用。</p>
+                <label>闭包示例脚本
+                    <textarea id="closureSample" class="code" spellcheck="false">(() => {
+    let secret = "closure-before";
+    register("demo-closure-token", () => secret, "parameter");
+    register("demo-closure-method", (value) => `${secret}:${value}`, "method");
+    window.__rpcTestClosure = {
+        set(value) {
+            secret = value;
+        },
+    };
+})();</textarea>
+                </label>
+                <div class="row">
+                    <button id="injectClosureButton" type="button">注入闭包示例</button>
+                    <label>更新闭包变量
+                        <input id="closureValue" value="closure-after" autocomplete="off">
+                    </label>
+                    <button id="updateClosureButton" type="button">更新变量</button>
+                </div>
+                <p class="hint">示例注册名：<code>demo-closure-token</code>（参数）和 <code>demo-closure-method</code>（方法）。</p>
+            </section>
         </div>
-        <p id="connectionStatus">WebSocket 尚未连接</p>
-    </fieldset>
 
-    <fieldset>
-        <legend>测试参数</legend>
-        <label>方法参数
-            <input id="methodValue" value="hello">
-        </label>
-        <label>可变参数（逗号分隔）
-            <input id="variadicValues" value="hello,browser,rpc">
-        </label>
-        <label>加法左值
-            <input id="addLeft" value="12">
-        </label>
-        <label>加法右值
-            <input id="addRight" value="30">
-        </label>
-        <label>闭包变量
-            <input id="closureValue" value="closure-before">
-        </label>
-        <div>
-            <button id="getMethodButton" type="button">GET 调用单参数方法</button>
-            <button id="getAddButton" type="button">GET 调用双参数方法</button>
-            <button id="getBtoaButton" type="button">GET 调用全局 btoa</button>
-            <button id="postMethodButton" type="button">POST 调用可变参数方法</button>
-            <button id="getParameterButton" type="button">GET 读取 window.innerHeight</button>
-            <button id="updateClosureButton" type="button">更新闭包变量</button>
-            <button id="getClosureButton" type="button">GET 读取闭包参数</button>
-            <button id="callClosureButton" type="button">GET 调用闭包方法</button>
-        </div>
-    </fieldset>
+        <section class="panel">
+            <h2>4. 本地执行已注册 API</h2>
+            <p class="hint">直接调用项目客户端的 <code>executeRegisteredApi</code>，不经过 WebSocket、HTTP 或服务端。普通注入脚本中注册的 API 名称可填在这里。</p>
+            <div id="registeredApiList" class="hint">当前注册：暂无</div>
+            <div class="row">
+                <label>API 名称
+                    <input id="localApiName" value="demo-closure-token" autocomplete="off">
+                </label>
+                <label>操作
+                    <select id="localAction">
+                        <option value="get">读取参数 get</option>
+                        <option value="call">调用方法 call</option>
+                    </select>
+                </label>
+            </div>
+            <label>方法参数（JSON 数组）
+                <textarea id="localArgs" spellcheck="false">["hello"]</textarea>
+            </label>
+            <div class="row">
+                <button id="runLocalApiButton" class="primary" type="button">本地执行</button>
+            </div>
+        </section>
 
-    <h2>运行结果</h2>
-    <pre id="output">等待操作...</pre>
+        <section class="panel">
+            <h2>5. 加解密测试</h2>
+            <p class="hint">填写已注册的方法名，页面会分别以文本框内容作为单个参数调用。需要多个参数或不同签名时，使用上方“本地执行”并编辑 JSON 参数数组。</p>
+            <div class="row">
+                <label>加密方法注册名
+                    <input id="encryptApiName" value="demo-encrypt" autocomplete="off">
+                </label>
+                <label>解密方法注册名
+                    <input id="decryptApiName" value="demo-decrypt" autocomplete="off">
+                </label>
+            </div>
+            <div class="split">
+                <label>明文
+                    <textarea id="plainText" placeholder="输入待加密文本">hello</textarea>
+                </label>
+                <label>密文（加密结果会自动填入，也可手动修改）
+                    <textarea id="cipherText" placeholder="输入待解密内容"></textarea>
+                </label>
+            </div>
+            <div class="row">
+                <button id="encryptButton" class="primary" type="button">本地加密</button>
+                <button id="decryptButton" type="button">本地解密</button>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>运行日志</h2>
+            <pre id="output" class="output"><span class="empty">等待操作…</span></pre>
+        </section>
+    </main>
+
+    <div id="testFrameHost" hidden aria-hidden="true"></div>
 
     <!-- BEGIN EMBEDDED WebSocketClient.js -->
-    <script>
+    <script type="text/plain" id="embeddedClientSource">
 /*
  * 浏览器页面 RPC 客户端。
  * register 的方法实现只保留在浏览器中；服务端只保存 API 名称和类型。
@@ -311,126 +410,253 @@ window.register = register;
     </script>
     <!-- END EMBEDDED WebSocketClient.js -->
     <script>
-        // 这些变量和函数只存在于当前页面，用来验证固定参数、可变参数及闭包读取。
-        let closureToken = "closure-before";
-        let rpcClient = null;
+        "use strict";
 
-        function logResult(label, value) {
-            document.getElementById("output").textContent = `${label}\n${JSON.stringify(value, null, 2)}`;
+        const registeredApiNames = new Map();
+        const logEntries = [];
+        let testFrame = null;
+        let testWindow = null;
+
+        const byId = (id) => document.getElementById(id);
+
+        function formatValue(value) {
+            if (typeof value === "string") return value;
+            if (value === undefined) return "undefined";
+            try {
+                return JSON.stringify(value, null, 2) ?? String(value);
+            } catch {
+                return String(value);
+            }
         }
 
-        function setConnectionStatus(message) {
-            document.getElementById("connectionStatus").textContent = message;
+        function logResult(title, value, isError = false) {
+            const time = new Date().toLocaleTimeString();
+            const detail = value === undefined ? "" : `\n${formatValue(value)}`;
+            logEntries.unshift(`[${time}] ${isError ? "❌ " : "✓ "}${title}${detail}`);
+            logEntries.splice(40);
+            byId("output").textContent = logEntries.join("\n\n");
         }
 
-        function registerPageApis() {
-            register("demo-echo", (value) => `页面收到：${value}`, "method");
-            register("demo-add", (left, right) => Number(left) + Number(right), "method");
-            register("demo-join", (...parts) => parts.join(" | "), "method");
-            register("demo-btoa", btoa, "method");
-            register("demo-inner-height", "window.innerHeight", "parameter");
-            register("demo-closure-token", () => closureToken, "parameter");
-            register("demo-closure-method", (name) => `${closureToken}：${name}`, "method");
-            logResult("已通过 register 暴露页面测试接口", [
-                "demo-echo", "demo-add", "demo-join", "demo-btoa",
-                "demo-inner-height", "demo-closure-token", "demo-closure-method",
-            ]);
+        function setContextStatus(message, state = "") {
+            const status = byId("contextStatus");
+            status.textContent = message;
+            status.className = `status ${state}`.trim();
         }
 
-        function buildApiUrl(path, params) {
-            const base = document.getElementById("apiBase").value.trim().replace(/\/+$/, "");
-            const query = new URLSearchParams({
-                client_id: document.getElementById("clientId").value.trim(),
-                project_type: document.getElementById("projectType").value.trim(),
-                ...params,
-            });
-            return `${base}/${path}?${query.toString()}`;
+        function safeSourceUrl(fileName) {
+            return String(fileName).replace(/[\r\n]/g, "_").replace(/\s/g, "_");
         }
 
-        async function callGet(name, action, args) {
-            const params = { rpc_action: action, name };
-            if (args !== undefined) params.args = JSON.stringify(args);
-            const response = await fetch(buildApiUrl("encrypt_get", params));
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            logResult(`GET ${action} ${name}`, await response.json());
+        function renderRegisteredApis() {
+            const entries = Array.from(registeredApiNames, ([name, kind]) => `${name} (${kind})`);
+            byId("registeredApiList").textContent = entries.length
+                ? `当前注册：${entries.join("、")}`
+                : "当前注册：暂无";
         }
 
-        async function callPost(name, args) {
-            const response = await fetch(buildApiUrl("encrypt_post", {}), {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ rpc_action: "call", name, args }),
-            });
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            logResult(`POST call ${name}`, await response.json());
-        }
+        function observeRegisterCalls() {
+            const originalRegister = testWindow.register;
+            if (typeof originalRegister !== "function" || originalRegister.__rpcTestWrapped) return;
 
-        async function showCatalog() {
-            const response = await fetch(buildApiUrl("registry", {}));
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            logResult("服务端接口目录", await response.json());
-        }
-
-        function run(action) {
-            Promise.resolve().then(action).catch((error) => {
-                logResult("请求失败", { message: error.message });
-            });
-        }
-
-        document.getElementById("connectButton").addEventListener("click", () => {
-            const base = document.getElementById("wsBase").value.trim();
-            const query = new URLSearchParams({
-                client_id: document.getElementById("clientId").value.trim(),
-                project_type: document.getElementById("projectType").value.trim(),
-            });
-            rpcClient?.close();
-            rpcClient = new WebSocketClient(`${base}?${query.toString()}`);
-            setConnectionStatus("WebSocket 正在连接；连接后会自动同步 API 目录");
-            const updateStatus = () => {
-                if (rpcClient?.ws?.readyState === WebSocket.OPEN) setConnectionStatus("WebSocket 已连接");
-                else if (!rpcClient?.manualClose) setConnectionStatus("WebSocket 正在连接或重连");
+            const wrappedRegister = function (name, value, kind) {
+                const registeredName = originalRegister.call(testWindow, name, value, kind);
+                const resolvedKind = kind || (typeof value === "function" ? "method" : "parameter");
+                const normalizedKind = resolvedKind === "param" ? "parameter" : resolvedKind;
+                registeredApiNames.set(registeredName, normalizedKind);
+                renderRegisteredApis();
+                return registeredName;
             };
-            setTimeout(updateStatus, 300);
+            Object.defineProperty(wrappedRegister, "__rpcTestWrapped", { value: true });
+            testWindow.register = wrappedRegister;
+        }
+
+        function forwardFrameConsole() {
+            const frameConsole = testWindow.console;
+            for (const method of ["log", "info", "warn", "error"]) {
+                const original = frameConsole[method].bind(frameConsole);
+                frameConsole[method] = (...args) => {
+                    logResult(`注入环境 console.${method}`, args.map(formatValue).join(" "), method === "error");
+                    original(...args);
+                };
+            }
+        }
+
+        async function injectClassicScript(source, fileName) {
+            if (!testWindow || !testFrame?.contentDocument) {
+                throw new Error("本地测试环境尚未初始化");
+            }
+            if (!source.trim()) throw new Error(`${fileName} 内容为空`);
+
+            const script = testFrame.contentDocument.createElement("script");
+            script.textContent = `${source}\n//# sourceURL=${safeSourceUrl(fileName)}`;
+            let runtimeError = null;
+            const captureError = (event) => {
+                if (!runtimeError) runtimeError = new Error(event.message || "注入脚本运行失败");
+            };
+            testWindow.addEventListener("error", captureError);
+            testFrame.contentDocument.body.append(script);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            testWindow.removeEventListener("error", captureError);
+
+            if (runtimeError) throw runtimeError;
+            observeRegisterCalls();
+            logResult("脚本注入完成", fileName);
+        }
+
+        async function initializeContext() {
+            setContextStatus("正在初始化本地 JavaScript 环境…");
+            const nextFrame = document.createElement("iframe");
+            nextFrame.title = "本地 JavaScript 测试环境";
+            nextFrame.hidden = true;
+            nextFrame.srcdoc = "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><title>JS Test Context</title></head><body></body></html>";
+            const loaded = new Promise((resolve) => nextFrame.addEventListener("load", resolve, { once: true }));
+            if (testFrame) testFrame.remove();
+            testFrame = nextFrame;
+            byId("testFrameHost").replaceChildren(nextFrame);
+            await loaded;
+            testWindow = nextFrame.contentWindow;
+            testWindow.addEventListener("error", (event) => {
+                logResult("注入脚本异步错误", event.message || "未知错误", true);
+            });
+            testWindow.addEventListener("unhandledrejection", (event) => {
+                logResult("注入脚本未处理的 Promise 异常", event.reason?.message || event.reason, true);
+            });
+            forwardFrameConsole();
+
+            const clientSource = byId("embeddedClientSource").textContent.trim();
+            const loadClient = new testWindow.Function(`${clientSource}\n//# sourceURL=WebSocketClient.js`);
+            loadClient.call(testWindow);
+            if (typeof testWindow.register !== "function" || typeof testWindow.WebSocketClient !== "function" || typeof testWindow.WebSocketClient.prototype.executeRegisteredApi !== "function") {
+                throw new Error("内嵌 WebSocketClient.js 加载失败，未找到 register 或 WebSocketClient");
+            }
+            observeRegisterCalls();
+            renderRegisteredApis();
+            setContextStatus("本地测试环境已就绪（项目客户端已加载；未连接服务端）", "ready");
+            logResult("测试环境已就绪", "WebSocketClient.js 已加载；页面未建立网络连接");
+        }
+
+        function getClientExecutor() {
+            const Client = testWindow?.WebSocketClient;
+            if (typeof Client !== "function" || typeof Client.prototype.executeRegisteredApi !== "function") {
+                throw new Error("项目客户端未正确加载，缺少 executeRegisteredApi");
+            }
+            return testWindow.Object.create(Client.prototype);
+        }
+
+        async function executeLocalApi(name, action, args = []) {
+            if (!testWindow) throw new Error("本地测试环境尚未就绪");
+            const apiName = name.trim();
+            if (!apiName) throw new Error("请填写 API 名称");
+            const executor = getClientExecutor();
+            return executor.executeRegisteredApi({ rpc_action: action, name: apiName, args });
+        }
+
+        function parseArgsJson() {
+            const args = JSON.parse(byId("localArgs").value);
+            if (!Array.isArray(args)) throw new TypeError("方法参数必须是 JSON 数组");
+            return args;
+        }
+
+        byId("scriptFiles").addEventListener("change", (event) => {
+            const files = Array.from(event.target.files || []);
+            byId("fileNames").textContent = files.length ? files.map((file) => file.name).join("、") : "尚未选择文件";
         });
 
-        document.getElementById("closeButton").addEventListener("click", () => {
-            rpcClient?.close();
-            rpcClient = null;
-            setConnectionStatus("WebSocket 已断开");
+        byId("injectFilesButton").addEventListener("click", async () => {
+            const files = Array.from(byId("scriptFiles").files || []);
+            if (!files.length) {
+                logResult("没有选择 JS 文件", "请选择一个或多个 .js 文件后再注入", true);
+                return;
+            }
+            for (const file of files) {
+                try {
+                    await injectClassicScript(await file.text(), file.name);
+                } catch (error) {
+                    logResult(`注入失败：${file.name}`, error.message, true);
+                    break;
+                }
+            }
         });
-        document.getElementById("registerButton").addEventListener("click", registerPageApis);
-        document.getElementById("catalogButton").addEventListener("click", () => run(showCatalog));
-        document.getElementById("getMethodButton").addEventListener("click", () => {
-            const value = document.getElementById("methodValue").value;
-            run(() => callGet("demo-echo", "call", [value]));
+
+        byId("resetContextButton").addEventListener("click", () => {
+            registeredApiNames.clear();
+            renderRegisteredApis();
+            initializeContext().catch((error) => {
+                setContextStatus("本地测试环境初始化失败", "error");
+                logResult("环境初始化失败", error.message, true);
+            });
         });
-        document.getElementById("postMethodButton").addEventListener("click", () => {
-            const values = document.getElementById("variadicValues").value
-                .split(",").map((value) => value.trim()).filter(Boolean);
-            run(() => callPost("demo-join", values));
+
+        byId("registerExpressionButton").addEventListener("click", () => {
+            try {
+                const name = byId("registerName").value.trim();
+                const expression = byId("registerExpression").value.trim();
+                const kind = byId("registerKind").value;
+                if (!expression) throw new Error("请填写全局表达式");
+                const registeredName = testWindow.register(name, expression, kind);
+                logResult("register 注册完成", { name: registeredName, kind, expression });
+            } catch (error) {
+                logResult("register 注册失败", error.message, true);
+            }
         });
-        document.getElementById("getParameterButton").addEventListener("click", () => {
-            run(() => callGet("demo-inner-height", "get"));
+
+        byId("injectClosureButton").addEventListener("click", async () => {
+            try {
+                await injectClassicScript(byId("closureSample").value, "closure-test.js");
+            } catch (error) {
+                logResult("闭包示例注入失败", error.message, true);
+            }
         });
-        document.getElementById("updateClosureButton").addEventListener("click", () => {
-            closureToken = document.getElementById("closureValue").value;
-            logResult("闭包变量已更新", closureToken);
+
+        byId("updateClosureButton").addEventListener("click", () => {
+            try {
+                const closure = testWindow?.__rpcTestClosure;
+                if (!closure || typeof closure.set !== "function") {
+                    throw new Error("尚未注入默认闭包示例，或示例中没有提供 set 方法");
+                }
+                closure.set(byId("closureValue").value);
+                logResult("闭包变量已更新", byId("closureValue").value);
+            } catch (error) {
+                logResult("更新闭包变量失败", error.message, true);
+            }
         });
-        document.getElementById("getClosureButton").addEventListener("click", () => {
-            run(() => callGet("demo-closure-token", "get"));
+
+        byId("runLocalApiButton").addEventListener("click", async () => {
+            try {
+                const name = byId("localApiName").value;
+                const action = byId("localAction").value;
+                const args = action === "call" ? parseArgsJson() : [];
+                const result = await executeLocalApi(name, action, args);
+                logResult(`本地 ${action}：${name.trim()}`, result);
+            } catch (error) {
+                logResult("本地执行失败", error.message, true);
+            }
         });
-        document.getElementById("getAddButton").addEventListener("click", () => {
-            const left = document.getElementById("addLeft").value;
-            const right = document.getElementById("addRight").value;
-            run(() => callGet("demo-add", "call", [left, right]));
+
+        byId("encryptButton").addEventListener("click", async () => {
+            try {
+                const name = byId("encryptApiName").value.trim();
+                const result = await executeLocalApi(name, "call", [byId("plainText").value]);
+                byId("cipherText").value = typeof result === "string" ? result : formatValue(result);
+                logResult(`加密完成：${name}`, result);
+            } catch (error) {
+                logResult("本地加密失败", error.message, true);
+            }
         });
-        document.getElementById("getBtoaButton").addEventListener("click", () => {
-            const value = document.getElementById("methodValue").value;
-            run(() => callGet("demo-btoa", "call", [value]));
+
+        byId("decryptButton").addEventListener("click", async () => {
+            try {
+                const name = byId("decryptApiName").value.trim();
+                const result = await executeLocalApi(name, "call", [byId("cipherText").value]);
+                logResult(`解密完成：${name}`, result);
+            } catch (error) {
+                logResult("本地解密失败", error.message, true);
+            }
         });
-        document.getElementById("callClosureButton").addEventListener("click", () => {
-            const value = document.getElementById("methodValue").value;
-            run(() => callGet("demo-closure-method", "call", [value]));
+
+        initializeContext().catch((error) => {
+            setContextStatus("本地测试环境初始化失败", "error");
+            logResult("环境初始化失败", error.message, true);
         });
     </script>
 </body>

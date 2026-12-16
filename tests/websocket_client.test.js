@@ -157,9 +157,20 @@ test("接口目录同步只发送名称和类型", () => {
 
 test("单文件测试页内嵌客户端与正式客户端保持一致", () => {
     const match = htmlSource.match(
-        /<!-- BEGIN EMBEDDED WebSocketClient.js -->\s*<script>\s*([\s\S]*?)\s*<\/script>\s*<!-- END EMBEDDED WebSocketClient.js -->/,
+        /<!-- BEGIN EMBEDDED WebSocketClient.js -->\s*<script\b[^>]*id="embeddedClientSource"[^>]*>\s*([\s\S]*?)\s*<\/script>\s*<!-- END EMBEDDED WebSocketClient.js -->/,
     );
 
     assert.ok(match, "HTML 测试页应内嵌 WebSocketClient.js");
     assert.equal(match[1].trim(), source.trim());
+});
+
+test("注入测试页支持本地脚本、注册、闭包和加解密，不再提供接口调用", () => {
+    assert.match(htmlSource, /id="scriptFiles"/);
+    assert.match(htmlSource, /id="registerExpressionButton"/);
+    assert.match(htmlSource, /id="injectClosureButton"/);
+    assert.match(htmlSource, /id="encryptButton"/);
+    assert.match(htmlSource, /id="decryptButton"/);
+    assert.match(htmlSource, /executeRegisteredApi/);
+    assert.doesNotMatch(htmlSource, /\bfetch\s*\(/);
+    assert.doesNotMatch(htmlSource, /apiBase|connectButton|catalogButton|encrypt_get|encrypt_post/);
 });
