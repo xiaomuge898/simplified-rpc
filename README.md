@@ -131,7 +131,7 @@ Content-Type: application/json
 }
 ```
 
-可运行 Python 调用示例见 `demo.py`。浏览器注入与注册测试台见 `demos/rpc_test.html`。打开该 HTML 文件后，页面会在本地测试 iframe 中加载内嵌的 `WebSocketClient.js`，支持注入本地 `.js` 文件、调用 `register` 注册全局方法/参数、验证闭包 getter 与闭包方法，并直接本地执行已注册 API 进行加解密测试。该测试台不连接 WebSocket、不调用 FastAPI，也无需启动 HTML 服务。
+可运行 Python 调用示例见 `demo.py`。登录场景靶场见 `demos/rpc_test.html`：页面模拟普通账号登录流程，提供 UTF-8 Base64、循环异或、带盐可逆变换等对称加解密方法，并包含全局方法与闭包方法、每次轮换的 token/nonce、每三次轮换的密钥及固定 clientId。页面自身不包含项目通信客户端、注册器或后端接口逻辑；开发者可在浏览器 DevTools 中手动注入待测脚本。所有处理均在本地完成，不会发送网络请求；页面内注释和场景速查表列出了方法签名、作用域及参数轮换规则。
 
 
 ## 项目结构
@@ -143,10 +143,11 @@ simplified-rpc/
 ├── demo.py              # Python GET/POST 调用示例
 ├── .gitignore           # 忽略 Python 缓存和本地虚拟环境
 ├── demos/
-│   └── rpc_test.html       # 本地 JS 注入、register、闭包与加解密测试台
+│   └── rpc_test.html       # 登录场景靶场：全局/闭包加解密与轮换参数
 ├── tests/
 │   ├── test_server_interface.py  # 服务端接口与路由测试
-│   └── websocket_client.test.js  # 浏览器 register 与调用测试
+│   ├── websocket_client.test.js  # 浏览器客户端功能测试
+│   └── target_login_page.test.js # 登录靶场加解密与闭包场景测试
 ├── requirements.txt     # Python 依赖
 └── README.md            # 使用说明、协议和项目结构
 ```
@@ -154,7 +155,7 @@ simplified-rpc/
 ## 测试
 
 ```powershell
-node --test tests/websocket_client.test.js
+node --test tests/websocket_client.test.js tests/target_login_page.test.js
 & "D:\codex_data\venv\Scripts\python.exe" -m unittest discover -s tests -v
 ```
 
@@ -162,6 +163,6 @@ node --test tests/websocket_client.test.js
 
 - 当前 FastAPI 和 WebSocket 服务没有鉴权；不要直接暴露到不可信网络。
 - 字符串表达式通过动态代码执行实现；若页面 CSP 禁止 `unsafe-eval`，通过表达式调用 register 可能不可用，此时可传入函数引用/getter。请只在 register 中使用可信表达式，不要让不可信调用方控制 register 内容。
-- 闭包函数和 getter 依赖调用 register 时的浏览器 JavaScript 执行上下文；刷新页面后需要重新注入、调用 register 并连接。`demos/rpc_test.html` 中注入的脚本运行于同源 iframe，并非安全沙箱，只应注入可信代码。
+- 闭包函数和 getter 依赖调用 register 时的浏览器 JavaScript 执行上下文；刷新页面后需要重新注入、调用 register 并连接。`demos/rpc_test.html` 是普通页面场景，不是安全沙箱；其中的可逆算法仅供验证逻辑，禁止用作真实账号保护或生产加密。请只手动注入可信脚本。
 - 服务端 API 目录只包含名称和类型元数据，不包含函数实现、闭包变量或参数签名。
 - WebSocket 任务默认等待浏览器响应最多 10 秒。

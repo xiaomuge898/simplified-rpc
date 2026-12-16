@@ -3,661 +3,432 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>RPC 注入与注册测试台</title>
+    <meta name="color-scheme" content="light">
+    <title>澄境账号中心 · 安全登录</title>
     <style>
-        :root { color-scheme: light; font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: #172033; background: #f4f6fa; }
+        :root {
+            color-scheme: light;
+            font: 15px/1.6 Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
+            color: #172033;
+            background: #eef2f8;
+        }
         * { box-sizing: border-box; }
-        body { max-width: 1120px; margin: 0 auto; padding: 28px 20px 48px; }
+        body {
+            min-width: 320px;
+            min-height: 100vh;
+            margin: 0;
+            padding: 48px 20px;
+            background:
+                radial-gradient(ellipse at 12% 10%, rgb(193 216 255 / 58%), transparent 35%),
+                radial-gradient(ellipse at 90% 82%, rgb(197 239 224 / 46%), transparent 32%),
+                #f4f6fb;
+        }
+        button, input, select { font: inherit; }
+        .layout {
+            display: grid;
+            grid-template-columns: minmax(330px, 430px) minmax(360px, 520px);
+            gap: 24px;
+            align-items: start;
+            justify-content: center;
+            max-width: 1010px;
+            margin: 5vh auto 0;
+        }
+        .card {
+            border: 1px solid #e2e8f1;
+            border-radius: 20px;
+            background: rgb(255 255 255 / 94%);
+            box-shadow: 0 24px 70px rgb(31 48 77 / 9%);
+        }
+        .login-card { padding: 34px; }
+        .brand { display: flex; align-items: center; gap: 11px; margin-bottom: 30px; }
+        .brand-mark {
+            display: grid;
+            width: 42px;
+            height: 42px;
+            place-items: center;
+            border-radius: 13px;
+            background: #e8efff;
+            color: #315fd1;
+            font-size: 21px;
+            font-weight: 800;
+        }
+        .brand-name { font-weight: 750; letter-spacing: .01em; }
+        .brand-caption { color: #7b8799; font-size: 12px; }
         h1, h2, h3, p { margin-top: 0; }
-        h1 { margin-bottom: 6px; font-size: clamp(26px, 4vw, 36px); letter-spacing: -.03em; }
-        h2 { margin-bottom: 8px; font-size: 19px; }
-        p { color: #596579; }
-        code, textarea, input, select, button { font: inherit; }
-        code { padding: 1px 5px; border-radius: 5px; background: #edf0f6; color: #33415c; }
-        header { margin-bottom: 20px; }
-        .lead { max-width: 780px; margin-bottom: 12px; }
-        .status { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #536176; font-size: 13px; }
-        .status::before { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; content: ""; }
-        .status.ready::before { background: #16a34a; }
-        .status.error::before { background: #dc2626; }
-        .panel { margin: 16px 0; padding: 20px; border: 1px solid #e0e5ed; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgb(20 36 66 / 4%); }
-        .panel > p:last-child { margin-bottom: 0; }
-        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-        .grid .panel { margin: 0; }
-        .row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 12px 0; }
-        label { display: grid; gap: 5px; min-width: 150px; flex: 1 1 190px; color: #3c485c; font-size: 13px; font-weight: 600; }
-        input, select, textarea { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #cbd3df; border-radius: 8px; background: #fff; color: #172033; }
-        textarea { min-height: 94px; resize: vertical; font: 13px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
-        textarea.code { min-height: 180px; }
-        button { min-height: 38px; padding: 8px 13px; border: 1px solid #c7d0de; border-radius: 8px; background: #f8fafc; color: #1e293b; cursor: pointer; font-weight: 650; }
-        button:hover { background: #eef3fa; }
-        button.primary { border-color: #2557d6; background: #285be0; color: #fff; }
-        button.primary:hover { background: #1e4dc5; }
-        button.danger { color: #b42318; }
-        .hint { margin: 8px 0 0; font-size: 13px; }
-        .warning { padding: 10px 12px; border-left: 3px solid #e5a000; border-radius: 5px; background: #fff8e6; color: #72520b; font-size: 13px; }
-        .file-name { align-self: center; color: #667085; font-size: 13px; }
-        .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-        .output { min-height: 170px; max-height: 420px; overflow: auto; padding: 13px; border: 1px solid #26344a; border-radius: 9px; background: #111827; color: #dbeafe; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
-        .empty { color: #8fa0b9; }
-        #testFrameHost { position: absolute; width: 0; height: 0; overflow: hidden; }
-        @media (max-width: 720px) { body { padding: 20px 12px 36px; } .panel { padding: 16px; } .grid, .split { grid-template-columns: 1fr; } }
+        h1 { margin-bottom: 7px; font-size: 27px; letter-spacing: -.035em; }
+        h2 { margin-bottom: 7px; font-size: 18px; }
+        h3 { margin: 22px 0 8px; font-size: 14px; }
+        .muted { color: #69768a; }
+        .intro { margin-bottom: 25px; color: #69768a; font-size: 14px; }
+        .field { display: grid; gap: 6px; margin: 16px 0; }
+        .field label { color: #39465b; font-size: 13px; font-weight: 650; }
+        .field input, .field select {
+            width: 100%;
+            min-height: 44px;
+            padding: 10px 12px;
+            border: 1px solid #d4dce8;
+            border-radius: 9px;
+            outline: none;
+            background: #fff;
+            color: #172033;
+        }
+        .field input:focus, .field select:focus { border-color: #6689e5; box-shadow: 0 0 0 3px rgb(74 112 217 / 12%); }
+        .field small { color: #7a8799; font-size: 12px; }
+        .options { display: flex; justify-content: space-between; gap: 12px; margin: 14px 0 20px; color: #677489; font-size: 12px; }
+        .remember { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+        .remember input { width: 14px; height: 14px; margin: 0; accent-color: #315fd1; }
+        .options span:first-child { color: #2d795a; }
+        .submit {
+            width: 100%;
+            min-height: 46px;
+            border: 0;
+            border-radius: 10px;
+            background: #315fd1;
+            color: #fff;
+            cursor: pointer;
+            font-weight: 700;
+            box-shadow: 0 7px 16px rgb(49 95 209 / 22%);
+        }
+        .submit:hover { background: #274fb7; }
+        .local-note { margin: 14px 0 0; color: #7b8799; text-align: center; font-size: 12px; }
+        .status { min-height: 22px; margin: 13px 0 0; color: #315fd1; text-align: center; font-size: 13px; }
+        .side-card { padding: 27px 28px; }
+        .side-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+        .badge { flex: none; padding: 3px 9px; border: 1px solid #cfe8dc; border-radius: 999px; background: #f0faf5; color: #27734f; font-size: 11px; }
+        .side-intro { margin: 5px 0 18px; color: #69768a; font-size: 13px; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { padding: 9px 7px; border-bottom: 1px solid #edf0f5; text-align: left; vertical-align: top; }
+        th { color: #718096; font-weight: 650; }
+        td:first-child { min-width: 155px; }
+        code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+        code { color: #3153a3; font-size: 11px; overflow-wrap: anywhere; }
+        .section-label { margin: 18px 0 5px; color: #536176; font-size: 12px; font-weight: 750; }
+        .param-table td:first-child { width: 135px; min-width: 135px; }
+        .tip {
+            margin: 17px 0 0;
+            padding: 11px 12px;
+            border-left: 3px solid #7191e3;
+            border-radius: 5px;
+            background: #f4f7ff;
+            color: #536176;
+            font-size: 12px;
+        }
+        .result {
+            margin-top: 18px;
+            padding: 13px;
+            border: 1px solid #e5eaf2;
+            border-radius: 10px;
+            background: #fafbfd;
+            font-size: 12px;
+        }
+        .result h2 { margin-bottom: 9px; font-size: 13px; }
+        .result-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; padding: 5px 0; }
+        .result-row span:first-child { color: #748197; }
+        .result-row output { color: #33415c; overflow-wrap: anywhere; }
+        .counter { color: #79869a; text-align: right; font-size: 11px; }
+        @media (max-width: 780px) {
+            body { padding: 22px 13px 36px; }
+            .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 520px; margin-top: 0; }
+            .login-card { padding: 25px 22px; }
+            .side-card { padding: 22px 20px; }
+        }
     </style>
 </head>
 <body>
-    <header>
-        <h1>RPC 注入与注册测试台</h1>
-        <p class="lead">用于本地验证 <code>WebSocketClient.js</code> 的脚本注入、<code>register</code> 注册、加解密方法和闭包读取。直接打开本文件即可；本页不会连接 WebSocket，也不会调用 FastAPI 接口。</p>
-        <div id="contextStatus" class="status">正在初始化本地 JavaScript 环境…</div>
-    </header>
-
-    <main>
-        <section class="panel">
-            <h2>1. 注入 JavaScript 文件</h2>
-            <p>页面会先在隐藏测试环境中加载项目客户端。选择一个或多个普通 <code>.js</code> 文件后，脚本会按选择顺序注入；注入脚本可直接调用 <code>register(name, value, kind)</code>。</p>
-            <div class="row">
-                <label>选择 JS 文件
-                    <input id="scriptFiles" type="file" accept=".js,text/javascript,application/javascript" multiple>
-                </label>
-                <button id="injectFilesButton" class="primary" type="button">注入所选文件</button>
-                <button id="resetContextButton" class="danger" type="button">重置测试环境</button>
-                <span id="fileNames" class="file-name">尚未选择文件</span>
+    <main class="layout">
+        <section class="card login-card" aria-labelledby="pageTitle">
+            <div class="brand">
+                <div class="brand-mark" aria-hidden="true">澄</div>
+                <div><div class="brand-name">澄境账号中心</div><div class="brand-caption">CHENGJING IDENTITY</div></div>
             </div>
-            <p class="warning">只注入你信任的脚本。测试 iframe 与本页同源，并非安全沙箱；注入代码可以访问本页及同源浏览器能力。此功能用于逻辑验证，不模拟目标站点的 CSP、登录态或真实站点隔离策略。</p>
-        </section>
+            <h1 id="pageTitle">欢迎登录</h1>
+            <p class="intro">登录你的工作空间，继续安全、高效地完成协作。</p>
 
-        <div class="grid">
-            <section class="panel">
-                <h2>2. 手动注册全局方法/参数</h2>
-                <p class="hint">适用于测试环境中已存在的全局变量或函数。闭包值请在注入脚本的闭包内部调用 <code>register</code>。</p>
-                <div class="row">
-                    <label>注册名称
-                        <input id="registerName" value="demo-encrypt" autocomplete="off">
-                    </label>
-                    <label>类型
-                        <select id="registerKind">
-                            <option value="method">方法 method</option>
-                            <option value="parameter">参数 parameter</option>
-                        </select>
-                    </label>
+            <form id="loginForm" novalidate>
+                <div class="field">
+                    <label for="username">账号</label>
+                    <input id="username" name="username" autocomplete="username" value="demo.user" placeholder="邮箱或用户名">
                 </div>
-                <label>全局表达式
-                    <input id="registerExpression" value="window.encrypt" autocomplete="off" spellcheck="false">
-                </label>
-                <div class="row">
-                    <button id="registerExpressionButton" class="primary" type="button">调用 register 注册</button>
+                <div class="field">
+                    <label for="password">密码</label>
+                    <input id="password" name="password" type="password" autocomplete="current-password" value="Summer!2026" placeholder="请输入密码">
                 </div>
-            </section>
-
-            <section class="panel">
-                <h2>3. 闭包注册测试</h2>
-                <p class="hint">示例在注入代码内部创建闭包，并分别注册闭包参数 getter 和闭包方法。更新变量后再次本地读取/调用，可确认保留的是实时闭包引用。</p>
-                <label>闭包示例脚本
-                    <textarea id="closureSample" class="code" spellcheck="false">(() => {
-    let secret = "closure-before";
-    register("demo-closure-token", () => secret, "parameter");
-    register("demo-closure-method", (value) => `${secret}:${value}`, "method");
-    window.__rpcTestClosure = {
-        set(value) {
-            secret = value;
-        },
-    };
-})();</textarea>
-                </label>
-                <div class="row">
-                    <button id="injectClosureButton" type="button">注入闭包示例</button>
-                    <label>更新闭包变量
-                        <input id="closureValue" value="closure-after" autocomplete="off">
-                    </label>
-                    <button id="updateClosureButton" type="button">更新变量</button>
-                </div>
-                <p class="hint">示例注册名：<code>demo-closure-token</code>（参数）和 <code>demo-closure-method</code>（方法）。</p>
-            </section>
-        </div>
-
-        <section class="panel">
-            <h2>4. 本地执行已注册 API</h2>
-            <p class="hint">直接调用项目客户端的 <code>executeRegisteredApi</code>，不经过 WebSocket、HTTP 或服务端。普通注入脚本中注册的 API 名称可填在这里。</p>
-            <div id="registeredApiList" class="hint">当前注册：暂无</div>
-            <div class="row">
-                <label>API 名称
-                    <input id="localApiName" value="demo-closure-token" autocomplete="off">
-                </label>
-                <label>操作
-                    <select id="localAction">
-                        <option value="get">读取参数 get</option>
-                        <option value="call">调用方法 call</option>
+                <div class="field">
+                    <label for="cryptoMode">客户端密码处理方式</label>
+                    <select id="cryptoMode" name="cryptoMode">
+                        <option value="base64">Base64 UTF-8（单参数）</option>
+                        <option value="xor">循环异或（双参数）</option>
+                        <option value="salted">带盐字节变换（三参数）</option>
+                        <option value="session" selected>会话闭包密钥（闭包方法）</option>
                     </select>
-                </label>
-            </div>
-            <label>方法参数（JSON 数组）
-                <textarea id="localArgs" spellcheck="false">["hello"]</textarea>
-            </label>
-            <div class="row">
-                <button id="runLocalApiButton" class="primary" type="button">本地执行</button>
-            </div>
+                    <small>提交仅在本页进行加密、解密对照和登录数据构造，不会发送网络请求。</small>
+                </div>
+                <div class="options"><span>● 本地安全处理已就绪</span><label class="remember"><input type="checkbox" name="remember" checked>保持登录状态</label></div>
+                <button class="submit" type="submit">登录工作空间</button>
+                <p id="loginStatus" class="status" role="status" aria-live="polite">等待提交登录信息</p>
+                <p class="local-note">演示页面：账号信息只在当前浏览器页面处理</p>
+            </form>
+
+            <section class="result" aria-labelledby="resultTitle">
+                <h2 id="resultTitle">最近一次本地处理</h2>
+                <div class="result-row"><span>加密结果</span><output id="cipherOutput">尚未生成</output></div>
+                <div class="result-row"><span>解密对照</span><output id="roundTripOutput">尚未执行</output></div>
+                <div class="result-row"><span>登录凭据</span><output id="proofOutput">尚未构造</output></div>
+                <div class="result-row"><span>闭包快照</span><output id="stateOutput">尚未读取</output></div>
+                <div id="attemptCounter" class="counter">已处理 0 次</div>
+            </section>
         </section>
 
-        <section class="panel">
-            <h2>5. 加解密测试</h2>
-            <p class="hint">填写已注册的方法名，页面会分别以文本框内容作为单个参数调用。需要多个参数或不同签名时，使用上方“本地执行”并编辑 JSON 参数数组。</p>
-            <div class="row">
-                <label>加密方法注册名
-                    <input id="encryptApiName" value="demo-encrypt" autocomplete="off">
-                </label>
-                <label>解密方法注册名
-                    <input id="decryptApiName" value="demo-decrypt" autocomplete="off">
-                </label>
+        <aside class="card side-card" aria-labelledby="sceneTitle">
+            <div class="side-heading">
+                <div><h2 id="sceneTitle">页面脚本场景速查</h2><p class="side-intro">本页按真实登录流程运行；函数与状态的可见范围、参数数量和轮换周期如下。</p></div>
+                <span class="badge">仅本地运行</span>
             </div>
-            <div class="split">
-                <label>明文
-                    <textarea id="plainText" placeholder="输入待加密文本">hello</textarea>
-                </label>
-                <label>密文（加密结果会自动填入，也可手动修改）
-                    <textarea id="cipherText" placeholder="输入待解密内容"></textarea>
-                </label>
-            </div>
-            <div class="row">
-                <button id="encryptButton" class="primary" type="button">本地加密</button>
-                <button id="decryptButton" type="button">本地解密</button>
-            </div>
-        </section>
 
-        <section class="panel">
-            <h2>运行日志</h2>
-            <pre id="output" class="output"><span class="empty">等待操作…</span></pre>
-        </section>
+            <div class="section-label">全局方法（明确挂载到 window）</div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>方法</th><th>参数数</th><th>行为与访问范围</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>base64Encode(text)</code><br><code>base64Decode(encoded)</code></td><td>1</td><td>UTF-8 与 Base64 双向转换；全局可见。</td></tr>
+                        <tr><td><code>xorEncrypt(text, key)</code><br><code>xorDecrypt(cipher, key)</code></td><td>2</td><td>UTF-8 字节循环异或并用 Base64 表示；全局可见。</td></tr>
+                        <tr><td><code>saltEncrypt(text, key, salt)</code><br><code>saltDecrypt(cipher, key, salt)</code></td><td>3</td><td>可逆带盐字节变换并用 Base64 表示；全局可见。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="section-label">闭包方法（只在登录处理作用域中，不挂到 window）</div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>方法</th><th>参数数</th><th>捕获状态</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>encryptSessionSecret(text, nonce)</code></td><td>2</td><td>当前 <code>sessionKey</code></td></tr>
+                        <tr><td><code>decryptSessionSecret(cipher, nonce)</code></td><td>2</td><td>当前 <code>sessionKey</code></td></tr>
+                        <tr><td><code>createLoginProof(username, cipher)</code></td><td>2</td><td><code>sessionToken</code>、<code>sessionKey</code>、<code>requestNonce</code>、固定 <code>clientId</code></td></tr>
+                        <tr><td><code>submitLogin(event)</code></td><td>1</td><td>登录事件处理函数；其词法作用域包含下方全部闭包参数。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="section-label">闭包参数形态与轮换规则</div>
+            <div class="table-wrap">
+                <table class="param-table">
+                    <thead><tr><th>参数</th><th>形态示例</th><th>更新规则</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>sessionToken</code><br>字符串</td><td><code>tk-0000-a13f</code></td><td>每次提交后轮换。</td></tr>
+                        <tr><td><code>sessionKey</code><br>字符串</td><td><code>sk-v001-7c29</code></td><td>每完成 3 次提交后轮换；每组 3 次使用同一版本。</td></tr>
+                        <tr><td><code>requestNonce</code><br>字符串</td><td><code>nonce-0000-b04e</code></td><td>每次提交后轮换。</td></tr>
+                        <tr><td><code>clientId</code><br>字符串</td><td><code>client-web-login-v1</code></td><td>始终固定，不轮换。</td></tr>
+                        <tr><td><code>attemptCount</code><br>数字</td><td><code>0, 1, 2, ...</code></td><td>每次提交后加 1。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p class="tip">调试闭包场景：在 <code>submitLogin</code> 中创建登录凭据的位置设置断点，在 DevTools 的当前调用帧 / Scope 中查看闭包函数和参数。页面仅展示本次参数的版本编号，不直接显示 token 或密钥明文。</p>
+        </aside>
     </main>
 
-    <div id="testFrameHost" hidden aria-hidden="true"></div>
-
-    <!-- BEGIN EMBEDDED WebSocketClient.js -->
-    <script type="text/plain" id="embeddedClientSource">
-/*
- * 浏览器页面 RPC 客户端。
- * register 的方法实现只保留在浏览器中；服务端只保存 API 名称和类型。
- */
-const registeredApis = new Map();
-const activeClients = new Set();
-
-/** 统一 API 类型标记。 */
-function normalizeRegistrationKind(kind, value) {
-    if (kind === undefined || kind === null || kind === "") {
-        return typeof value === "function" ? "method" : "parameter";
-    }
-    if (kind === "method") return "method";
-    if (kind === "parameter" || kind === "param") return "parameter";
-    throw new TypeError("API kind must be method or parameter");
-}
-
-/**
- * 将表达式编译为惰性读取器；每次 RPC 请求时都会重新计算。
- * 注意：表达式以页面全局作用域执行，不适用于读取闭包局部变量。
- */
-function createExpressionReader(expression) {
-    try {
-        return new Function(`return (${expression});`);
-    } catch (error) {
-        throw new TypeError(`Invalid API expression "${expression}": ${error.message}`);
-    }
-}
-
-/** 添加一个方法或参数，并同步 API 目录到已连接的客户端。 */
-function register(name, value, kind) {
-    if (typeof name !== "string" || name.trim() === "") {
-        throw new TypeError("API name must be a non-empty string");
-    }
-
-    const normalizedName = name.trim();
-    const normalizedKind = normalizeRegistrationKind(kind, value);
-    let resolveValue;
-    const isExpression = typeof value === "string";
-
-    if (isExpression) {
-        // 字符串表达式在每次请求时求值，可动态读取变化后的全局值。
-        resolveValue = createExpressionReader(value);
-    } else if (typeof value === "function") {
-        // 函数引用可保留断点作用域中的闭包；参数 getter 会在每次请求时重新执行。
-        resolveValue = value;
-    } else {
-        resolveValue = () => value;
-    }
-
-    registeredApis.set(normalizedName, {
-        name: normalizedName,
-        kind: normalizedKind,
-        value,
-        resolveValue,
-        isExpression,
-    });
-
-    for (const client of activeClients) {
-        client.syncRegistry();
-    }
-
-    console.info(`✅ Registered ${normalizedKind}: ${normalizedName}`);
-    return normalizedName;
-}
-
-class WebSocketClient {
-    constructor(url) {
-        this.url = url;
-        this.ws = null;
-        this.keepAliveTimer = null;
-        this.reconnectTimer = null;
-        this.manualClose = false;
-        activeClients.add(this);
-        this.connect();
-    }
-
-    connect() {
-        if (this.manualClose) return;
-
-        const socket = new WebSocket(this.url);
-        this.ws = socket;
-
-        socket.onopen = () => {
-            console.info("✅ WebSocket 已连接");
-            socket.send("hi");
-            this.syncRegistry(socket);
-
-            if (this.keepAliveTimer) clearInterval(this.keepAliveTimer);
-            this.keepAliveTimer = setInterval(() => {
-                if (socket.readyState === WebSocket.OPEN) {
-                    socket.send("hi");
-                }
-            }, 10000);
-        };
-
-        socket.onmessage = (event) => {
-            if (event.data === "hi") return;
-            this.onmessageCallback(event, socket);
-        };
-
-        socket.onclose = (event) => {
-            console.warn("⚠️ WebSocket 已关闭：", event);
-            if (this.keepAliveTimer) {
-                clearInterval(this.keepAliveTimer);
-                this.keepAliveTimer = null;
-            }
-            if (this.ws === socket) this.ws = null;
-
-            if (!this.manualClose) {
-                this.reconnectTimer = setTimeout(() => this.connect(), 500);
-            }
-        };
-
-        socket.onerror = (error) => {
-            console.error("❌ WebSocket 出错：", error);
-        };
-    }
-
-    /** 同步 API 名称和类型；不向服务端发送函数实现或闭包数据。 */
-    syncRegistry(socket = this.ws) {
-        if (!socket || socket.readyState !== WebSocket.OPEN) return;
-
-        const registry = Array.from(registeredApis.values(), ({ name, kind }) => ({ name, kind }));
-        socket.send(JSON.stringify({ rpc_action: "registry_sync", registry }));
-    }
-
-    /** 执行服务端转发的任务，并始终按 task_id 回传结果。 */
-    async onmessageCallback(event, socket = this.ws) {
-        let task;
-        try {
-            task = JSON.parse(event.data);
-        } catch (error) {
-            console.error("❌ 无法解析服务端任务：", error);
-            return;
-        }
-
-        // API 目录确认消息属于控制消息，不是 RPC 任务。
-        if (task.rpc_action === "registry_synced") return;
-        if (!task.task_id) {
-            console.warn("⚠️ 忽略缺少 task_id 的消息：", task);
-            return;
-        }
-
-        try {
-            let result;
-            if (task.rpc_action === "call" || task.rpc_action === "get") {
-                result = await this.executeRegisteredApi(task);
-            } else {
-                // 兼容旧版 types 自定义分支。
-                result = this.executeLegacyTask(task);
-            }
-            this.sendTaskResponse(socket, { task_id: task.task_id, result });
-        } catch (error) {
-            console.error("❌ RPC 执行失败：", error);
-            this.sendTaskResponse(socket, {
-                task_id: task.task_id,
-                error: {
-                    name: error?.name || "Error",
-                    message: error?.message || String(error),
-                },
-            });
-        }
-    }
-
-    /** 只向仍处于连接状态的套接字返回任务结果。 */
-    sendTaskResponse(socket, response) {
-        if (!socket || socket.readyState !== WebSocket.OPEN) return;
-        try {
-            socket.send(JSON.stringify(response));
-        } catch (error) {
-            console.error("❌ RPC 结果发送失败：", error);
-        }
-    }
-
-    /** 根据 API 目录读取动态参数，或以任意参数个数调用已暴露方法。 */
-    async executeRegisteredApi(task) {
-        const { rpc_action: action, name } = task;
-        const api = registeredApis.get(name);
-        if (!api) throw new Error(`API is not registered: ${name}`);
-
-        if (action === "get") {
-            if (api.kind !== "parameter") {
-                throw new TypeError(`「${name}」是方法，不能作为参数读取`);
-            }
-            if (api.isExpression) return await api.resolveValue();
-            if (typeof api.value === "function") return await api.value.call(globalThis);
-            return api.value;
-        }
-
-        if (api.kind !== "method") {
-            throw new TypeError(`「${name}」是参数，不能作为方法调用`);
-        }
-
-        const args = task.args ?? [];
-        if (!Array.isArray(args)) {
-            throw new TypeError("方法参数 args 必须是数组");
-        }
-
-        const method = api.isExpression ? api.resolveValue() : api.value;
-        if (typeof method !== "function") {
-            throw new TypeError(`「${name}」当前解析结果不是可调用方法`);
-        }
-        return await method.apply(globalThis, args);
-    }
-
-    /** 保留旧项目按 types 分发的逻辑，便于渐进迁移。 */
-    executeLegacyTask(task) {
-        let result = null;
-        if (task.types === "X-Bogus") {
-            result = yn(task.i, task.t);
-        } else if (task.types === "X-Gnarly") {
-            result = bn(task.i, task.t);
-        } else if (task.types === "sign") {
-            result = Qd(`mark=LP&version=1.0&expire_time=${parseInt(Date.now() / 1000, 10)}`);
-        }
-        return result;
-    }
-
-    close() {
-        this.manualClose = true;
-        activeClients.delete(this);
-        if (this.keepAliveTimer) clearInterval(this.keepAliveTimer);
-        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-        this.keepAliveTimer = null;
-        this.reconnectTimer = null;
-        if (this.ws && this.ws.readyState < WebSocket.CLOSING) this.ws.close();
-        this.ws = null;
-    }
-}
-
-// 暴露全局 register API，供页面脚本和 DevTools 暂停调用帧使用。
-window.WebSocketClient = WebSocketClient;
-window.register = register;
-    </script>
-    <!-- END EMBEDDED WebSocketClient.js -->
     <script>
-        "use strict";
+        /*
+         * 场景说明（所有内部实现都留在 IIFE 词法作用域中）：
+         * 1. 只有下面显式赋给 window 的六个函数是全局方法；不导出内部编码工具。
+         * 2. base64 是 UTF-8 Base64；xor 是循环异或；salt 是可逆的自研字节偏移变换。
+         * 3. 这些算法只用于本地靶场验证，不是生产级加密算法。
+         * 4. 登录闭包由 createLoginScene 创建；断点放在 submitLogin 内的 createLoginProof 调用行，
+         *    可在当前调用帧的 Scope 中观察 sessionToken、sessionKey、requestNonce、clientId 等变量。
+         * 5. 每次表单提交都会处理并轮换 token / nonce；密钥每三次已处理提交轮换一次；clientId 永远固定。
+         */
+        (() => {
+            const encoder = new TextEncoder();
+            const decoder = new TextDecoder("utf-8", { fatal: true });
 
-        const registeredApiNames = new Map();
-        const logEntries = [];
-        let testFrame = null;
-        let testWindow = null;
-
-        const byId = (id) => document.getElementById(id);
-
-        function formatValue(value) {
-            if (typeof value === "string") return value;
-            if (value === undefined) return "undefined";
-            try {
-                return JSON.stringify(value, null, 2) ?? String(value);
-            } catch {
-                return String(value);
-            }
-        }
-
-        function logResult(title, value, isError = false) {
-            const time = new Date().toLocaleTimeString();
-            const detail = value === undefined ? "" : `\n${formatValue(value)}`;
-            logEntries.unshift(`[${time}] ${isError ? "❌ " : "✓ "}${title}${detail}`);
-            logEntries.splice(40);
-            byId("output").textContent = logEntries.join("\n\n");
-        }
-
-        function setContextStatus(message, state = "") {
-            const status = byId("contextStatus");
-            status.textContent = message;
-            status.className = `status ${state}`.trim();
-        }
-
-        function safeSourceUrl(fileName) {
-            return String(fileName).replace(/[\r\n]/g, "_").replace(/\s/g, "_");
-        }
-
-        function renderRegisteredApis() {
-            const entries = Array.from(registeredApiNames, ([name, kind]) => `${name} (${kind})`);
-            byId("registeredApiList").textContent = entries.length
-                ? `当前注册：${entries.join("、")}`
-                : "当前注册：暂无";
-        }
-
-        function observeRegisterCalls() {
-            const originalRegister = testWindow.register;
-            if (typeof originalRegister !== "function" || originalRegister.__rpcTestWrapped) return;
-
-            const wrappedRegister = function (name, value, kind) {
-                const registeredName = originalRegister.call(testWindow, name, value, kind);
-                const resolvedKind = kind || (typeof value === "function" ? "method" : "parameter");
-                const normalizedKind = resolvedKind === "param" ? "parameter" : resolvedKind;
-                registeredApiNames.set(registeredName, normalizedKind);
-                renderRegisteredApis();
-                return registeredName;
+            const toBytes = (value) => encoder.encode(String(value));
+            const bytesToBinary = (bytes) => {
+                let binary = "";
+                for (const byte of bytes) binary += String.fromCharCode(byte);
+                return binary;
             };
-            Object.defineProperty(wrappedRegister, "__rpcTestWrapped", { value: true });
-            testWindow.register = wrappedRegister;
-        }
+            const bytesToBase64 = (bytes) => window.btoa(bytesToBinary(bytes));
+            const base64ToBytes = (value) => {
+                const binary = window.atob(String(value));
+                return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+            };
+            const requireKey = (key, label) => {
+                const bytes = toBytes(key);
+                if (bytes.length === 0) throw new TypeError(`${label} 不能为空`);
+                return bytes;
+            };
 
-        function forwardFrameConsole() {
-            const frameConsole = testWindow.console;
-            for (const method of ["log", "info", "warn", "error"]) {
-                const original = frameConsole[method].bind(frameConsole);
-                frameConsole[method] = (...args) => {
-                    logResult(`注入环境 console.${method}`, args.map(formatValue).join(" "), method === "error");
-                    original(...args);
+            // 全局方法：单参数，Base64 对 UTF-8 文本做可逆编码。
+            const base64Encode = (text) => bytesToBase64(toBytes(text));
+            const base64Decode = (encoded) => decoder.decode(base64ToBytes(encoded));
+
+            // 全局方法：双参数；密文是 Base64，解密使用完全相同的 key。
+            const xorEncrypt = (text, key) => {
+                const plainBytes = toBytes(text);
+                const keyBytes = requireKey(key, "key");
+                const cipherBytes = Uint8Array.from(
+                    plainBytes,
+                    (byte, index) => byte ^ keyBytes[index % keyBytes.length] ^ (index & 0xff),
+                );
+                return bytesToBase64(cipherBytes);
+            };
+            const xorDecrypt = (cipher, key) => {
+                const cipherBytes = base64ToBytes(cipher);
+                const keyBytes = requireKey(key, "key");
+                const plainBytes = Uint8Array.from(
+                    cipherBytes,
+                    (byte, index) => byte ^ keyBytes[index % keyBytes.length] ^ (index & 0xff),
+                );
+                return decoder.decode(plainBytes);
+            };
+
+            // 全局方法：三参数；按 key、salt 和字节位置生成偏移，解密逐字节反向还原。
+            const saltEncrypt = (text, key, salt) => {
+                const plainBytes = toBytes(text);
+                const keyBytes = requireKey(key, "key");
+                const saltBytes = requireKey(salt, "salt");
+                const cipherBytes = Uint8Array.from(plainBytes, (byte, index) => {
+                    const offset = (keyBytes[index % keyBytes.length]
+                        + saltBytes[(index * 7) % saltBytes.length]
+                        + ((index * 31) & 0xff)) & 0xff;
+                    return (byte + offset) & 0xff;
+                });
+                return bytesToBase64(cipherBytes);
+            };
+            const saltDecrypt = (cipher, key, salt) => {
+                const cipherBytes = base64ToBytes(cipher);
+                const keyBytes = requireKey(key, "key");
+                const saltBytes = requireKey(salt, "salt");
+                const plainBytes = Uint8Array.from(cipherBytes, (byte, index) => {
+                    const offset = (keyBytes[index % keyBytes.length]
+                        + saltBytes[(index * 7) % saltBytes.length]
+                        + ((index * 31) & 0xff)) & 0xff;
+                    return (byte - offset + 256) & 0xff;
+                });
+                return decoder.decode(plainBytes);
+            };
+
+            // 只公开业务方法；TextEncoder、字节工具和页面专用常量都不挂到 window。
+            Object.assign(window, {
+                base64Encode,
+                base64Decode,
+                xorEncrypt,
+                xorDecrypt,
+                saltEncrypt,
+                saltDecrypt,
+            });
+
+            const createLoginScene = () => {
+                // 页面内部演示用材料，不是安全凭据；全局方法调用时也可自行传入其他参数。
+                const pageXorKey = "portal-demo-key";
+                const pageSalt = "login-demo-salt";
+                const clientId = "client-web-login-v1"; // 固定闭包参数：整个页面生命周期不变。
+
+                let attemptCount = 0;
+                let tokenVersion = 0;
+                let keyVersion = 1;
+                let nonceVersion = 0;
+                let sessionToken = "tk-0000-a13f";
+                let sessionKey = "sk-v001-7c29";
+                let requestNonce = "nonce-0000-b04e";
+
+                const makeToken = (version) => `tk-${String(version).padStart(4, "0")}-a13f`;
+                const makeSessionKey = (version) => `sk-v${String(version).padStart(3, "0")}-7c29`;
+                const makeNonce = (version) => `nonce-${String(version).padStart(4, "0")}-b04e`;
+
+                // 以下三个方法是闭包方法：仅由登录流程持有，不会赋值给 window。
+                const encryptSessionSecret = (text, nonce) => saltEncrypt(text, sessionKey, nonce);
+                const decryptSessionSecret = (cipher, nonce) => saltDecrypt(cipher, sessionKey, nonce);
+                const createLoginProof = (username, passwordCipher) => {
+                    const proofData = JSON.stringify({
+                        username,
+                        passwordCipher,
+                        sessionToken,
+                        requestNonce,
+                        clientId,
+                    });
+                    return saltEncrypt(proofData, sessionKey, `${requestNonce}:${clientId}`);
                 };
-            }
-        }
 
-        async function injectClassicScript(source, fileName) {
-            if (!testWindow || !testFrame?.contentDocument) {
-                throw new Error("本地测试环境尚未初始化");
-            }
-            if (!source.trim()) throw new Error(`${fileName} 内容为空`);
+                const encryptPassword = (text, mode) => {
+                    if (mode === "base64") return base64Encode(text);
+                    if (mode === "xor") return xorEncrypt(text, pageXorKey);
+                    if (mode === "salted") return saltEncrypt(text, pageXorKey, pageSalt);
+                    return encryptSessionSecret(text, requestNonce);
+                };
+                const decryptPassword = (cipher, mode) => {
+                    if (mode === "base64") return base64Decode(cipher);
+                    if (mode === "xor") return xorDecrypt(cipher, pageXorKey);
+                    if (mode === "salted") return saltDecrypt(cipher, pageXorKey, pageSalt);
+                    return decryptSessionSecret(cipher, requestNonce);
+                };
 
-            const script = testFrame.contentDocument.createElement("script");
-            script.textContent = `${source}\n//# sourceURL=${safeSourceUrl(fileName)}`;
-            let runtimeError = null;
-            const captureError = (event) => {
-                if (!runtimeError) runtimeError = new Error(event.message || "注入脚本运行失败");
+                const form = document.getElementById("loginForm");
+                const usernameInput = document.getElementById("username");
+                const passwordInput = document.getElementById("password");
+                const cryptoMode = document.getElementById("cryptoMode");
+                const loginStatus = document.getElementById("loginStatus");
+                const cipherOutput = document.getElementById("cipherOutput");
+                const roundTripOutput = document.getElementById("roundTripOutput");
+                const proofOutput = document.getElementById("proofOutput");
+                const stateOutput = document.getElementById("stateOutput");
+                const attemptCounterOutput = document.getElementById("attemptCounter");
+
+                // 登录事件处理函数本身也在闭包内；在下面 createLoginProof 调用行设置断点即可查看 Scope。
+                const submitLogin = (event) => {
+                    event.preventDefault();
+                    const username = usernameInput.value.trim();
+                    const password = passwordInput.value;
+                    const mode = cryptoMode.value;
+                    const snapshot = {
+                        attempt: attemptCount + 1,
+                        tokenVersion,
+                        keyVersion,
+                        nonceVersion,
+                    };
+
+                    try {
+                        const passwordCipher = encryptPassword(password, mode);
+                        const decryptedPassword = decryptPassword(passwordCipher, mode);
+                        const proof = createLoginProof(username, passwordCipher); // 在此处暂停可检查闭包方法和参数。
+                        const proofText = saltDecrypt(proof, sessionKey, `${requestNonce}:${clientId}`);
+                        const proofData = JSON.parse(proofText);
+
+                        cipherOutput.textContent = passwordCipher;
+                        roundTripOutput.textContent = decryptedPassword === password
+                            ? "一致：加密后再解密与原文相同"
+                            : "不一致：请检查当前方法参数";
+                        proofOutput.textContent = proofData.username === username
+                            && proofData.passwordCipher === passwordCipher
+                            ? proof
+                            : "凭据校验失败";
+                        stateOutput.textContent = `提交 #${snapshot.attempt} · token 第 ${snapshot.tokenVersion} 代 · key v${String(snapshot.keyVersion).padStart(3, "0")} · nonce 第 ${snapshot.nonceVersion} 代 · clientId 固定`;
+                        loginStatus.textContent = "本地登录数据已构造并完成加解密对照";
+                    } catch (error) {
+                        loginStatus.textContent = `本地处理失败：${error.message}`;
+                        roundTripOutput.textContent = "处理失败";
+                    } finally {
+                        // 每次提交后 token / nonce 前进一代；key 每三次提交前进一版；固定 clientId 不变。
+                        attemptCount += 1;
+                        tokenVersion += 1;
+                        nonceVersion += 1;
+                        sessionToken = makeToken(tokenVersion);
+                        requestNonce = makeNonce(nonceVersion);
+                        if (attemptCount % 3 === 0) {
+                            keyVersion += 1;
+                            sessionKey = makeSessionKey(keyVersion);
+                        }
+                        attemptCounterOutput.textContent = `已处理 ${attemptCount} 次`;
+                    }
+                };
+
+                form.addEventListener("submit", submitLogin);
             };
-            testWindow.addEventListener("error", captureError);
-            testFrame.contentDocument.body.append(script);
-            await new Promise((resolve) => setTimeout(resolve, 0));
-            testWindow.removeEventListener("error", captureError);
 
-            if (runtimeError) throw runtimeError;
-            observeRegisterCalls();
-            logResult("脚本注入完成", fileName);
-        }
-
-        async function initializeContext() {
-            setContextStatus("正在初始化本地 JavaScript 环境…");
-            const nextFrame = document.createElement("iframe");
-            nextFrame.title = "本地 JavaScript 测试环境";
-            nextFrame.hidden = true;
-            nextFrame.srcdoc = "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><title>JS Test Context</title></head><body></body></html>";
-            const loaded = new Promise((resolve) => nextFrame.addEventListener("load", resolve, { once: true }));
-            if (testFrame) testFrame.remove();
-            testFrame = nextFrame;
-            byId("testFrameHost").replaceChildren(nextFrame);
-            await loaded;
-            testWindow = nextFrame.contentWindow;
-            testWindow.addEventListener("error", (event) => {
-                logResult("注入脚本异步错误", event.message || "未知错误", true);
-            });
-            testWindow.addEventListener("unhandledrejection", (event) => {
-                logResult("注入脚本未处理的 Promise 异常", event.reason?.message || event.reason, true);
-            });
-            forwardFrameConsole();
-
-            const clientSource = byId("embeddedClientSource").textContent.trim();
-            const loadClient = new testWindow.Function(`${clientSource}\n//# sourceURL=WebSocketClient.js`);
-            loadClient.call(testWindow);
-            if (typeof testWindow.register !== "function" || typeof testWindow.WebSocketClient !== "function" || typeof testWindow.WebSocketClient.prototype.executeRegisteredApi !== "function") {
-                throw new Error("内嵌 WebSocketClient.js 加载失败，未找到 register 或 WebSocketClient");
-            }
-            observeRegisterCalls();
-            renderRegisteredApis();
-            setContextStatus("本地测试环境已就绪（项目客户端已加载；未连接服务端）", "ready");
-            logResult("测试环境已就绪", "WebSocketClient.js 已加载；页面未建立网络连接");
-        }
-
-        function getClientExecutor() {
-            const Client = testWindow?.WebSocketClient;
-            if (typeof Client !== "function" || typeof Client.prototype.executeRegisteredApi !== "function") {
-                throw new Error("项目客户端未正确加载，缺少 executeRegisteredApi");
-            }
-            return testWindow.Object.create(Client.prototype);
-        }
-
-        async function executeLocalApi(name, action, args = []) {
-            if (!testWindow) throw new Error("本地测试环境尚未就绪");
-            const apiName = name.trim();
-            if (!apiName) throw new Error("请填写 API 名称");
-            const executor = getClientExecutor();
-            return executor.executeRegisteredApi({ rpc_action: action, name: apiName, args });
-        }
-
-        function parseArgsJson() {
-            const args = JSON.parse(byId("localArgs").value);
-            if (!Array.isArray(args)) throw new TypeError("方法参数必须是 JSON 数组");
-            return args;
-        }
-
-        byId("scriptFiles").addEventListener("change", (event) => {
-            const files = Array.from(event.target.files || []);
-            byId("fileNames").textContent = files.length ? files.map((file) => file.name).join("、") : "尚未选择文件";
-        });
-
-        byId("injectFilesButton").addEventListener("click", async () => {
-            const files = Array.from(byId("scriptFiles").files || []);
-            if (!files.length) {
-                logResult("没有选择 JS 文件", "请选择一个或多个 .js 文件后再注入", true);
-                return;
-            }
-            for (const file of files) {
-                try {
-                    await injectClassicScript(await file.text(), file.name);
-                } catch (error) {
-                    logResult(`注入失败：${file.name}`, error.message, true);
-                    break;
-                }
-            }
-        });
-
-        byId("resetContextButton").addEventListener("click", () => {
-            registeredApiNames.clear();
-            renderRegisteredApis();
-            initializeContext().catch((error) => {
-                setContextStatus("本地测试环境初始化失败", "error");
-                logResult("环境初始化失败", error.message, true);
-            });
-        });
-
-        byId("registerExpressionButton").addEventListener("click", () => {
-            try {
-                const name = byId("registerName").value.trim();
-                const expression = byId("registerExpression").value.trim();
-                const kind = byId("registerKind").value;
-                if (!expression) throw new Error("请填写全局表达式");
-                const registeredName = testWindow.register(name, expression, kind);
-                logResult("register 注册完成", { name: registeredName, kind, expression });
-            } catch (error) {
-                logResult("register 注册失败", error.message, true);
-            }
-        });
-
-        byId("injectClosureButton").addEventListener("click", async () => {
-            try {
-                await injectClassicScript(byId("closureSample").value, "closure-test.js");
-            } catch (error) {
-                logResult("闭包示例注入失败", error.message, true);
-            }
-        });
-
-        byId("updateClosureButton").addEventListener("click", () => {
-            try {
-                const closure = testWindow?.__rpcTestClosure;
-                if (!closure || typeof closure.set !== "function") {
-                    throw new Error("尚未注入默认闭包示例，或示例中没有提供 set 方法");
-                }
-                closure.set(byId("closureValue").value);
-                logResult("闭包变量已更新", byId("closureValue").value);
-            } catch (error) {
-                logResult("更新闭包变量失败", error.message, true);
-            }
-        });
-
-        byId("runLocalApiButton").addEventListener("click", async () => {
-            try {
-                const name = byId("localApiName").value;
-                const action = byId("localAction").value;
-                const args = action === "call" ? parseArgsJson() : [];
-                const result = await executeLocalApi(name, action, args);
-                logResult(`本地 ${action}：${name.trim()}`, result);
-            } catch (error) {
-                logResult("本地执行失败", error.message, true);
-            }
-        });
-
-        byId("encryptButton").addEventListener("click", async () => {
-            try {
-                const name = byId("encryptApiName").value.trim();
-                const result = await executeLocalApi(name, "call", [byId("plainText").value]);
-                byId("cipherText").value = typeof result === "string" ? result : formatValue(result);
-                logResult(`加密完成：${name}`, result);
-            } catch (error) {
-                logResult("本地加密失败", error.message, true);
-            }
-        });
-
-        byId("decryptButton").addEventListener("click", async () => {
-            try {
-                const name = byId("decryptApiName").value.trim();
-                const result = await executeLocalApi(name, "call", [byId("cipherText").value]);
-                logResult(`解密完成：${name}`, result);
-            } catch (error) {
-                logResult("本地解密失败", error.message, true);
-            }
-        });
-
-        initializeContext().catch((error) => {
-            setContextStatus("本地测试环境初始化失败", "error");
-            logResult("环境初始化失败", error.message, true);
-        });
+            document.addEventListener("DOMContentLoaded", createLoginScene, { once: true });
+        })();
     </script>
 </body>
 </html>
