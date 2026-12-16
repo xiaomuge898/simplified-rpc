@@ -8,6 +8,10 @@ const source = fs.readFileSync(
     path.join(__dirname, "..", "WebSocketClient.js"),
     "utf8",
 );
+const htmlSource = fs.readFileSync(
+    path.join(__dirname, "..", "demos", "rpc_test.html"),
+    "utf8",
+);
 
 function createClientHarness() {
     const sockets = [];
@@ -53,9 +57,9 @@ function createClientHarness() {
     return { client, context, socket };
 }
 
-test("可调用已注册的固定参数方法", async () => {
+test("可调用通过 register 暴露的固定参数方法", async () => {
     const { client, context, socket } = createClientHarness();
-    context.window.注册("fixed", (value) => `结果:${value}`);
+    context.window.register("fixed", (value) => `结果:${value}`);
 
     await client.onmessageCallback({
         data: JSON.stringify({ task_id: "fixed-1", rpc_action: "call", name: "fixed", args: ["ok"] }),
@@ -66,7 +70,7 @@ test("可调用已注册的固定参数方法", async () => {
 
 test("可用 args 数组调用任意数量参数的可变参数方法", async () => {
     const { client, context, socket } = createClientHarness();
-    context.window.注册("join", (...parts) => parts.join("|"), "方法");
+    context.window.register("join", (...parts) => parts.join("|"), "method");
 
     await client.onmessageCallback({
         data: JSON.stringify({ task_id: "rest-1", rpc_action: "call", name: "join", args: ["a", "b", "c"] }),
@@ -78,7 +82,7 @@ test("可用 args 数组调用任意数量参数的可变参数方法", async ()
 test("闭包方法保留引用并能读取闭包中的最新状态", async () => {
     const { client, context, socket } = createClientHarness();
     let prefix = "before";
-    context.window.注册("closure-method", (value) => `${prefix}:${value}`);
+    context.window.register("closure-method", (value) => `${prefix}:${value}`);
 
     const call = async (taskId) => {
         await client.onmessageCallback({
@@ -95,7 +99,7 @@ test("闭包方法保留引用并能读取闭包中的最新状态", async () =>
 test("全局方法表达式会在每次调用时重新解析", async () => {
     const { client, context, socket } = createClientHarness();
     context.window.dynamicMethod = (value) => `first:${value}`;
-    context.window.注册("dynamic-method", "window.dynamicMethod", "方法");
+    context.window.register("dynamic-method", "window.dynamicMethod", "method");
 
     const call = async (taskId) => {
         await client.onmessageCallback({
@@ -112,7 +116,7 @@ test("全局方法表达式会在每次调用时重新解析", async () => {
 test("字符串参数表达式会在每次读取时重新求值", async () => {
     const { client, context, socket } = createClientHarness();
     context.window.innerHeight = 700;
-    context.window.注册("height", "window.innerHeight");
+    context.window.register("height", "window.innerHeight");
 
     const read = async (taskId) => {
         await client.onmessageCallback({
@@ -129,7 +133,7 @@ test("字符串参数表达式会在每次读取时重新求值", async () => {
 test("闭包参数 getter 会在每次读取时获取最新值", async () => {
     const { client, context, socket } = createClientHarness();
     let token = "before";
-    context.window.注册("token", () => token, "参数");
+    context.window.register("token", () => token, "parameter");
 
     const read = async () => {
         await client.onmessageCallback({
@@ -145,8 +149,17 @@ test("闭包参数 getter 会在每次读取时获取最新值", async () => {
 
 test("接口目录同步只发送名称和类型", () => {
     const { context, socket } = createClientHarness();
-    context.window.注册("btoa-1", (value) => value, "方法");
+    context.window.register("btoa-1", (value) => value, "method");
     const sync = socket.sent.filter((message) => message.rpc_action === "registry_sync").at(-1);
 
     assert.deepEqual(sync.registry, [{ name: "btoa-1", kind: "method" }]);
+});
+
+test("单文件测试页内嵌客户端与正式客户端保持一致", () => {
+    const match = htmlSource.match(
+        /<!-- BEGIN EMBEDDED WebSocketClient.js -->\s*<script>\s*([\s\S]*?)\s*<\/script>\s*<!-- END EMBEDDED WebSocketClient.js -->/,
+    );
+
+    assert.ok(match, "HTML 测试页应内嵌 WebSocketClient.js");
+    assert.equal(match[1].trim(), source.trim());
 });

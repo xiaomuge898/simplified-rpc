@@ -1,18 +1,18 @@
 /*
  * 浏览器页面 RPC 客户端。
- * 注册的方法保存在浏览器本地；服务端只保存可调用接口的名称与类型元数据。
+ * register 的方法实现只保留在浏览器中；服务端只保存 API 名称和类型。
  */
 const registeredApis = new Map();
 const activeClients = new Set();
 
-/** 将注册类型统一为内部使用的英文值。 */
+/** 统一 API 类型标记。 */
 function normalizeRegistrationKind(kind, value) {
     if (kind === undefined || kind === null || kind === "") {
         return typeof value === "function" ? "method" : "parameter";
     }
-    if (kind === "方法" || kind === "method") return "method";
-    if (kind === "参数" || kind === "parameter" || kind === "param") return "parameter";
-    throw new TypeError("注册类型只支持「方法」或「参数」");
+    if (kind === "method") return "method";
+    if (kind === "parameter" || kind === "param") return "parameter";
+    throw new TypeError("API kind must be method or parameter");
 }
 
 /**
@@ -23,14 +23,14 @@ function createExpressionReader(expression) {
     try {
         return new Function(`return (${expression});`);
     } catch (error) {
-        throw new TypeError(`无效的注册表达式「${expression}」：${error.message}`);
+        throw new TypeError(`Invalid API expression "${expression}": ${error.message}`);
     }
 }
 
-/** 注册一个方法或参数，并将接口目录同步给所有已连接客户端。 */
-function 注册(name, value, kind) {
+/** 添加一个方法或参数，并同步 API 目录到已连接的客户端。 */
+function register(name, value, kind) {
     if (typeof name !== "string" || name.trim() === "") {
-        throw new TypeError("注册名称必须是非空字符串");
+        throw new TypeError("API name must be a non-empty string");
     }
 
     const normalizedName = name.trim();
@@ -60,7 +60,7 @@ function 注册(name, value, kind) {
         client.syncRegistry();
     }
 
-    console.info(`✅ 已注册${normalizedKind === "method" ? "方法" : "参数"}：${normalizedName}`);
+    console.info(`✅ Registered ${normalizedKind}: ${normalizedName}`);
     return normalizedName;
 }
 
@@ -117,7 +117,7 @@ class WebSocketClient {
         };
     }
 
-    /** 将已注册的接口名称和类型同步到服务端，不传输函数代码或闭包数据。 */
+    /** 同步 API 名称和类型；不向服务端发送函数实现或闭包数据。 */
     syncRegistry(socket = this.ws) {
         if (!socket || socket.readyState !== WebSocket.OPEN) return;
 
@@ -135,7 +135,7 @@ class WebSocketClient {
             return;
         }
 
-        // 注册目录同步确认是控制消息，不属于 RPC 调用。
+        // API 目录确认消息属于控制消息，不是 RPC 任务。
         if (task.rpc_action === "registry_synced") return;
         if (!task.task_id) {
             console.warn("⚠️ 忽略缺少 task_id 的消息：", task);
@@ -173,11 +173,11 @@ class WebSocketClient {
         }
     }
 
-    /** 根据注册目录读取动态参数，或以任意参数个数调用已注册方法。 */
+    /** 根据 API 目录读取动态参数，或以任意参数个数调用已暴露方法。 */
     async executeRegisteredApi(task) {
         const { rpc_action: action, name } = task;
         const api = registeredApis.get(name);
-        if (!api) throw new Error(`未注册接口：${name}`);
+        if (!api) throw new Error(`API is not registered: ${name}`);
 
         if (action === "get") {
             if (api.kind !== "parameter") {
@@ -204,7 +204,7 @@ class WebSocketClient {
         return await method.apply(globalThis, args);
     }
 
-    /** 保留旧项目中按 types 分发的示例逻辑，便于渐进迁移。 */
+    /** 保留旧项目按 types 分发的逻辑，便于渐进迁移。 */
     executeLegacyTask(task) {
         let result = null;
         if (task.types === "X-Bogus") {
@@ -229,6 +229,6 @@ class WebSocketClient {
     }
 }
 
-// 暴露全局注入入口，既可在普通页面环境注册，也可在断点暂停的 DevTools 调用帧中注册。
+// 暴露全局 register API，供页面脚本和 DevTools 暂停调用帧使用。
 window.WebSocketClient = WebSocketClient;
-window.注册 = 注册;
+window.register = register;

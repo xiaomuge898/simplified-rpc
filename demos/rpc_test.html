@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>浏览器 RPC 单文件测试页</title>
+    <style>
+        body { max-width: 820px; margin: 24px auto; padding: 0 16px; font: 16px/1.6 sans-serif; }
+        fieldset { margin: 16px 0; }
+        label { display: inline-block; margin: 6px 12px 6px 0; }
+        input { min-width: 220px; padding: 5px; }
+        button { margin: 5px; padding: 6px 10px; }
+        pre { min-height: 100px; padding: 12px; overflow-wrap: anywhere; background: #f3f3f3; white-space: pre-wrap; }
+    </style>
+</head>
+<body>
+    <h1>浏览器 RPC 测试页</h1>
+    <p>直接打开此 HTML 文件即可，无需启动 HTML 服务。请先运行 <code>server_interface.py</code>，再连接并调用 register 暴露下面的测试接口。</p>
+
+    <fieldset>
+        <legend>连接配置</legend>
+        <label>WebSocket 地址
+            <input id="wsBase" value="ws://127.0.0.1:8765" autocomplete="url">
+        </label>
+        <label>client_id
+            <input id="clientId" value="rpc-test">
+        </label>
+        <label>project_type
+            <input id="projectType" value="single-html">
+        </label>
+        <label>FastAPI 地址
+            <input id="apiBase" value="http://127.0.0.1:60001" autocomplete="url">
+        </label>
+        <div>
+            <button id="connectButton" type="button">连接 WebSocket</button>
+            <button id="closeButton" type="button">断开连接</button>
+            <button id="registerButton" type="button">register 页面测试接口</button>
+            <button id="catalogButton" type="button">读取接口目录</button>
+        </div>
+        <p id="connectionStatus">WebSocket 尚未连接</p>
+    </fieldset>
+
+    <fieldset>
+        <legend>测试参数</legend>
+        <label>方法参数
+            <input id="methodValue" value="hello">
+        </label>
+        <label>可变参数（逗号分隔）
+            <input id="variadicValues" value="hello,browser,rpc">
+        </label>
+        <label>加法左值
+            <input id="addLeft" value="12">
+        </label>
+        <label>加法右值
+            <input id="addRight" value="30">
+        </label>
+        <label>闭包变量
+            <input id="closureValue" value="closure-before">
+        </label>
+        <div>
+            <button id="getMethodButton" type="button">GET 调用单参数方法</button>
+            <button id="getAddButton" type="button">GET 调用双参数方法</button>
+            <button id="getBtoaButton" type="button">GET 调用全局 btoa</button>
+            <button id="postMethodButton" type="button">POST 调用可变参数方法</button>
+            <button id="getParameterButton" type="button">GET 读取 window.innerHeight</button>
+            <button id="updateClosureButton" type="button">更新闭包变量</button>
+            <button id="getClosureButton" type="button">GET 读取闭包参数</button>
+            <button id="callClosureButton" type="button">GET 调用闭包方法</button>
+        </div>
+    </fieldset>
+
+    <h2>运行结果</h2>
+    <pre id="output">等待操作...</pre>
+
+    <!-- BEGIN EMBEDDED WebSocketClient.js -->
+    <script>
+/*
+ * 浏览器页面 RPC 客户端。
+ * register 的方法实现只保留在浏览器中；服务端只保存 API 名称和类型。
+ */
+const registeredApis = new Map();
+const activeClients = new Set();
+
+/** 统一 API 类型标记。 */
+function normalizeRegistrationKind(kind, value) {
+    if (kind === undefined || kind === null || kind === "") {
+        return typeof value === "function" ? "method" : "parameter";
+    }
+    if (kind === "method") return "method";
+    if (kind === "parameter" || kind === "param") return "parameter";
+    throw new TypeError("API kind must be method or parameter");
+}
+
+/**
+ * 将表达式编译为惰性读取器；每次 RPC 请求时都会重新计算。
+ * 注意：表达式以页面全局作用域执行，不适用于读取闭包局部变量。
+ */
+function createExpressionReader(expression) {
+    try {
+        return new Function(`return (${expression});`);
+    } catch (error) {
+        throw new TypeError(`Invalid API expression "${expression}": ${error.message}`);
+    }
+}
+
+/** 添加一个方法或参数，并同步 API 目录到已连接的客户端。 */
+function register(name, value, kind) {
+    if (typeof name !== "string" || name.trim() === "") {
+        throw new TypeError("API name must be a non-empty string");
+    }
+
+    const normalizedName = name.trim();
+    const normalizedKind = normalizeRegistrationKind(kind, value);
+    let resolveValue;
+    const isExpression = typeof value === "string";
+
+    if (isExpression) {
+        // 字符串表达式在每次请求时求值，可动态读取变化后的全局值。
+        resolveValue = createExpressionReader(value);
+    } else if (typeof value === "function") {
+        // 函数引用可保留断点作用域中的闭包；参数 getter 会在每次请求时重新执行。
+        resolveValue = value;
+    } else {
+        resolveValue = () => value;
+    }
+
+    registeredApis.set(normalizedName, {
+        name: normalizedName,
+        kind: normalizedKind,
+        value,
+        resolveValue,
+        isExpression,
+    });
+
+    for (const client of activeClients) {
+        client.syncRegistry();
+    }
+
+    console.info(`✅ Registered ${normalizedKind}: ${normalizedName}`);
+    return normalizedName;
+}
+
+class WebSocketClient {
+    constructor(url) {
+        this.url = url;
+        this.ws = null;
+        this.keepAliveTimer = null;
+        this.reconnectTimer = null;
+        this.manualClose = false;
+        activeClients.add(this);
+        this.connect();
+    }
+
+    connect() {
+        if (this.manualClose) return;
+
+        const socket = new WebSocket(this.url);
+        this.ws = socket;
+
+        socket.onopen = () => {
+            console.info("✅ WebSocket 已连接");
+            socket.send("hi");
+            this.syncRegistry(socket);
+
+            if (this.keepAliveTimer) clearInterval(this.keepAliveTimer);
+            this.keepAliveTimer = setInterval(() => {
+                if (socket.readyState === WebSocket.OPEN) {
+                    socket.send("hi");
+                }
+            }, 10000);
+        };
+
+        socket.onmessage = (event) => {
+            if (event.data === "hi") return;
+            this.onmessageCallback(event, socket);
+        };
+
+        socket.onclose = (event) => {
+            console.warn("⚠️ WebSocket 已关闭：", event);
+            if (this.keepAliveTimer) {
+                clearInterval(this.keepAliveTimer);
+                this.keepAliveTimer = null;
+            }
+            if (this.ws === socket) this.ws = null;
+
+            if (!this.manualClose) {
+                this.reconnectTimer = setTimeout(() => this.connect(), 500);
+            }
+        };
+
+        socket.onerror = (error) => {
+            console.error("❌ WebSocket 出错：", error);
+        };
+    }
+
+    /** 同步 API 名称和类型；不向服务端发送函数实现或闭包数据。 */
+    syncRegistry(socket = this.ws) {
+        if (!socket || socket.readyState !== WebSocket.OPEN) return;
+
+        const registry = Array.from(registeredApis.values(), ({ name, kind }) => ({ name, kind }));
+        socket.send(JSON.stringify({ rpc_action: "registry_sync", registry }));
+    }
+
+    /** 执行服务端转发的任务，并始终按 task_id 回传结果。 */
+    async onmessageCallback(event, socket = this.ws) {
+        let task;
+        try {
+            task = JSON.parse(event.data);
+        } catch (error) {
+            console.error("❌ 无法解析服务端任务：", error);
+            return;
+        }
+
+        // API 目录确认消息属于控制消息，不是 RPC 任务。
+        if (task.rpc_action === "registry_synced") return;
+        if (!task.task_id) {
+            console.warn("⚠️ 忽略缺少 task_id 的消息：", task);
+            return;
+        }
+
+        try {
+            let result;
+            if (task.rpc_action === "call" || task.rpc_action === "get") {
+                result = await this.executeRegisteredApi(task);
+            } else {
+                // 兼容旧版 types 自定义分支。
+                result = this.executeLegacyTask(task);
+            }
+            this.sendTaskResponse(socket, { task_id: task.task_id, result });
+        } catch (error) {
+            console.error("❌ RPC 执行失败：", error);
+            this.sendTaskResponse(socket, {
+                task_id: task.task_id,
+                error: {
+                    name: error?.name || "Error",
+                    message: error?.message || String(error),
+                },
+            });
+        }
+    }
+
+    /** 只向仍处于连接状态的套接字返回任务结果。 */
+    sendTaskResponse(socket, response) {
+        if (!socket || socket.readyState !== WebSocket.OPEN) return;
+        try {
+            socket.send(JSON.stringify(response));
+        } catch (error) {
+            console.error("❌ RPC 结果发送失败：", error);
+        }
+    }
+
+    /** 根据 API 目录读取动态参数，或以任意参数个数调用已暴露方法。 */
+    async executeRegisteredApi(task) {
+        const { rpc_action: action, name } = task;
+        const api = registeredApis.get(name);
+        if (!api) throw new Error(`API is not registered: ${name}`);
+
+        if (action === "get") {
+            if (api.kind !== "parameter") {
+                throw new TypeError(`「${name}」是方法，不能作为参数读取`);
+            }
+            if (api.isExpression) return await api.resolveValue();
+            if (typeof api.value === "function") return await api.value.call(globalThis);
+            return api.value;
+        }
+
+        if (api.kind !== "method") {
+            throw new TypeError(`「${name}」是参数，不能作为方法调用`);
+        }
+
+        const args = task.args ?? [];
+        if (!Array.isArray(args)) {
+            throw new TypeError("方法参数 args 必须是数组");
+        }
+
+        const method = api.isExpression ? api.resolveValue() : api.value;
+        if (typeof method !== "function") {
+            throw new TypeError(`「${name}」当前解析结果不是可调用方法`);
+        }
+        return await method.apply(globalThis, args);
+    }
+
+    /** 保留旧项目按 types 分发的逻辑，便于渐进迁移。 */
+    executeLegacyTask(task) {
+        let result = null;
+        if (task.types === "X-Bogus") {
+            result = yn(task.i, task.t);
+        } else if (task.types === "X-Gnarly") {
+            result = bn(task.i, task.t);
+        } else if (task.types === "sign") {
+            result = Qd(`mark=LP&version=1.0&expire_time=${parseInt(Date.now() / 1000, 10)}`);
+        }
+        return result;
+    }
+
+    close() {
+        this.manualClose = true;
+        activeClients.delete(this);
+        if (this.keepAliveTimer) clearInterval(this.keepAliveTimer);
+        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+        this.keepAliveTimer = null;
+        this.reconnectTimer = null;
+        if (this.ws && this.ws.readyState < WebSocket.CLOSING) this.ws.close();
+        this.ws = null;
+    }
+}
+
+// 暴露全局 register API，供页面脚本和 DevTools 暂停调用帧使用。
+window.WebSocketClient = WebSocketClient;
+window.register = register;
+    </script>
+    <!-- END EMBEDDED WebSocketClient.js -->
+    <script>
+        // 这些变量和函数只存在于当前页面，用来验证固定参数、可变参数及闭包读取。
+        let closureToken = "closure-before";
+        let rpcClient = null;
+
+        function logResult(label, value) {
+            document.getElementById("output").textContent = `${label}\n${JSON.stringify(value, null, 2)}`;
+        }
+
+        function setConnectionStatus(message) {
+            document.getElementById("connectionStatus").textContent = message;
+        }
+
+        function registerPageApis() {
+            register("demo-echo", (value) => `页面收到：${value}`, "method");
+            register("demo-add", (left, right) => Number(left) + Number(right), "method");
+            register("demo-join", (...parts) => parts.join(" | "), "method");
+            register("demo-btoa", btoa, "method");
+            register("demo-inner-height", "window.innerHeight", "parameter");
+            register("demo-closure-token", () => closureToken, "parameter");
+            register("demo-closure-method", (name) => `${closureToken}：${name}`, "method");
+            logResult("已通过 register 暴露页面测试接口", [
+                "demo-echo", "demo-add", "demo-join", "demo-btoa",
+                "demo-inner-height", "demo-closure-token", "demo-closure-method",
+            ]);
+        }
+
+        function buildApiUrl(path, params) {
+            const base = document.getElementById("apiBase").value.trim().replace(/\/+$/, "");
+            const query = new URLSearchParams({
+                client_id: document.getElementById("clientId").value.trim(),
+                project_type: document.getElementById("projectType").value.trim(),
+                ...params,
+            });
+            return `${base}/${path}?${query.toString()}`;
+        }
+
+        async function callGet(name, action, args) {
+            const params = { rpc_action: action, name };
+            if (args !== undefined) params.args = JSON.stringify(args);
+            const response = await fetch(buildApiUrl("encrypt_get", params));
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            logResult(`GET ${action} ${name}`, await response.json());
+        }
+
+        async function callPost(name, args) {
+            const response = await fetch(buildApiUrl("encrypt_post", {}), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ rpc_action: "call", name, args }),
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            logResult(`POST call ${name}`, await response.json());
+        }
+
+        async function showCatalog() {
+            const response = await fetch(buildApiUrl("registry", {}));
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            logResult("服务端接口目录", await response.json());
+        }
+
+        function run(action) {
+            Promise.resolve().then(action).catch((error) => {
+                logResult("请求失败", { message: error.message });
+            });
+        }
+
+        document.getElementById("connectButton").addEventListener("click", () => {
+            const base = document.getElementById("wsBase").value.trim();
+            const query = new URLSearchParams({
+                client_id: document.getElementById("clientId").value.trim(),
+                project_type: document.getElementById("projectType").value.trim(),
+            });
+            rpcClient?.close();
+            rpcClient = new WebSocketClient(`${base}?${query.toString()}`);
+            setConnectionStatus("WebSocket 正在连接；连接后会自动同步 API 目录");
+            const updateStatus = () => {
+                if (rpcClient?.ws?.readyState === WebSocket.OPEN) setConnectionStatus("WebSocket 已连接");
+                else if (!rpcClient?.manualClose) setConnectionStatus("WebSocket 正在连接或重连");
+            };
+            setTimeout(updateStatus, 300);
+        });
+
+        document.getElementById("closeButton").addEventListener("click", () => {
+            rpcClient?.close();
+            rpcClient = null;
+            setConnectionStatus("WebSocket 已断开");
+        });
+        document.getElementById("registerButton").addEventListener("click", registerPageApis);
+        document.getElementById("catalogButton").addEventListener("click", () => run(showCatalog));
+        document.getElementById("getMethodButton").addEventListener("click", () => {
+            const value = document.getElementById("methodValue").value;
+            run(() => callGet("demo-echo", "call", [value]));
+        });
+        document.getElementById("postMethodButton").addEventListener("click", () => {
+            const values = document.getElementById("variadicValues").value
+                .split(",").map((value) => value.trim()).filter(Boolean);
+            run(() => callPost("demo-join", values));
+        });
+        document.getElementById("getParameterButton").addEventListener("click", () => {
+            run(() => callGet("demo-inner-height", "get"));
+        });
+        document.getElementById("updateClosureButton").addEventListener("click", () => {
+            closureToken = document.getElementById("closureValue").value;
+            logResult("闭包变量已更新", closureToken);
+        });
+        document.getElementById("getClosureButton").addEventListener("click", () => {
+            run(() => callGet("demo-closure-token", "get"));
+        });
+        document.getElementById("getAddButton").addEventListener("click", () => {
+            const left = document.getElementById("addLeft").value;
+            const right = document.getElementById("addRight").value;
+            run(() => callGet("demo-add", "call", [left, right]));
+        });
+        document.getElementById("getBtoaButton").addEventListener("click", () => {
+            const value = document.getElementById("methodValue").value;
+            run(() => callGet("demo-btoa", "call", [value]));
+        });
+        document.getElementById("callClosureButton").addEventListener("click", () => {
+            const value = document.getElementById("methodValue").value;
+            run(() => callGet("demo-closure-method", "call", [value]));
+        });
+    </script>
+</body>
+</html>

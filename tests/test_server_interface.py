@@ -30,7 +30,7 @@ class FakeWebSocket:
 
 
 class IncomingWebSocket:
-    """用于测试服务端接收注册目录同步消息。"""
+    """用于测试服务端接收 API 目录同步消息。"""
 
     def __init__(self, manager, messages):
         self.manager = manager
