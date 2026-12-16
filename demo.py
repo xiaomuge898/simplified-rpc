@@ -1,55 +1,78 @@
+"""通过 FastAPI GET/POST 接口调用浏览器中已注册的方法或参数。"""
+
+import json
+from typing import Any
+
 import requests
 
-
 API_BASE = "http://127.0.0.1:60001"
-
-# client_id 和 project_type 用来定位已经连接到服务端的浏览器 WS 客户端。
-# 这两个值必须和浏览器里 new WebSocketClient(...) 注册的一致。
 CLIENT_PARAMS = {
     "client_id": "xiaomuge",
     "project_type": "tiktok",
 }
-
-# 示例业务参数：会被 server_interface.py 原样转发给浏览器 WS。
-# 浏览器端 WebSocketClient.js 的 onmessageCallback 会根据 types 判断执行哪个内部方法。
-TASK_PAYLOAD = {
-    "types": "X-Bogus",
-    "i": "msToken=你的参数",
-    "t": "{}",
-}
+TIMEOUT_SECONDS = 15
 
 
-def encrypt_get_demo() -> dict:
-    """GET 示例：把参数放在 URL query 中，适合简单获取类调用。
-
-    GET 的重点是“获取结果”：参数会拼到 URL 后面，适合少量、简单、可读的参数。
-    如果参数很长、结构复杂，或者包含授权/加密/解密所需的业务数据，优先使用 POST。
-    """
+def get_registered_interfaces() -> dict[str, Any]:
+    """读取服务端从浏览器同步到的接口目录。"""
     response = requests.get(
-        f"{API_BASE}/encrypt_get",
-        params={**CLIENT_PARAMS, **TASK_PAYLOAD},
-        timeout=15,
+        f"{API_BASE}/registry",
+        params=CLIENT_PARAMS,
+        timeout=TIMEOUT_SECONDS,
     )
     response.raise_for_status()
     return response.json()
 
 
-def encrypt_post_demo() -> dict:
-    """POST 示例：把业务参数放在 JSON body 中，适合传参给 WS 执行业务方法。
+def get_dynamic_parameter() -> dict[str, Any]:
+    """通过 GET 实时读取浏览器中注册的动态参数。"""
+    response = requests.get(
+        f"{API_BASE}/encrypt_get",
+        params={
+            **CLIENT_PARAMS,
+            "rpc_action": "get",
+            "name": "innerHeight-1",
+        },
+        timeout=TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    return response.json()
 
-    POST 的重点是“传业务参数”：URL query 只放 client_id/project_type 用来找浏览器 WS，
-    JSON body 放 types、i、t 等真实业务参数，用于触发浏览器内部的加密、解密或授权方法。
-    """
+
+def call_fixed_method_with_get() -> dict[str, Any]:
+    """GET 调用固定参数方法；args 使用 JSON 数组编码。"""
+    response = requests.get(
+        f"{API_BASE}/encrypt_get",
+        params={
+            **CLIENT_PARAMS,
+            "rpc_action": "call",
+            "name": "btoa-1",
+            "args": json.dumps(["hello"], ensure_ascii=False),
+        },
+        timeout=TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def call_variadic_method_with_post() -> dict[str, Any]:
+    """POST 调用可变参数方法；args 数组可包含任意数量的参数。"""
     response = requests.post(
         f"{API_BASE}/encrypt_post",
         params=CLIENT_PARAMS,
-        json={**TASK_PAYLOAD, "types": "X-Gnarly"},
-        timeout=15,
+        json={
+            "rpc_action": "call",
+            "name": "join-many",
+            "args": ["hello", "browser", "rpc"],
+        },
+        timeout=TIMEOUT_SECONDS,
     )
     response.raise_for_status()
     return response.json()
 
 
 if __name__ == "__main__":
-    print("GET 获取结果示例:", encrypt_get_demo())
-    print("POST 传参到 WS 示例:", encrypt_post_demo())
+    print("已注册接口:", get_registered_interfaces())
+    print("GET 动态参数:", get_dynamic_parameter())
+    print("GET 固定参数方法:", call_fixed_method_with_get())
+    print("POST 可变参数方法:", call_variadic_method_with_post())

@@ -1,88 +1,169 @@
-### 简易版 RPC，导出浏览器内部方法临时使用
-![Python Version](https://img.shields.io/badge/Python-3.12-blue)
+# 简易浏览器 RPC
 
-### 项目作用
-本项目用于把浏览器页面里的内部方法临时导出成 FastAPI 接口，方便本机或局域网直接调用浏览器运行时里的加密、解密、签名等函数。核心逻辑是在浏览器里注入 `WebSocketClient.js`，通过 `onmessageCallback` 判断 `types` 并调用页面内部方法，最后把处理结果返回给接口调用方。
+## 项目介绍
 
-### 通信流程
+本项目把浏览器页面中的方法和动态参数临时暴露为本机或局域网可调用的 RPC 接口。浏览器端注入 `WebSocketClient.js`，通过 WebSocket 连接 `server_interface.py`；服务端维护连接与接口目录，并通过 FastAPI 的 GET/POST 接口把 Python 请求转发到浏览器执行。
+
+方法函数和闭包只保存在浏览器内存中，**不会传到服务端**。服务端仅保存已注册接口的名称与类型，用于目录查询和请求校验。
+
+## 通信流程
+
 ```text
-参数 -> FastAPI 接口 -> ws send -> 浏览器 WebSocket 接收
--> onmessageCallback 判断方法类型并处理 -> 浏览器 ws 返回结果
--> FastAPI 返回接口响应 -> 调用方拿到浏览器内部方法处理后的结果
+浏览器注入 WebSocketClient.js
+  ├─ 注册方法/参数（包含可动态读取的表达式或闭包 getter）
+  └─ WebSocket 同步接口名称与类型 ──> server_interface.py
+
+Python demo.py
+  └─ FastAPI GET/POST ──> server_interface.py
+       └─ WebSocket RPC 任务 ──> 浏览器执行已注册方法/读取参数
+            └─ task_id + result/error ──> FastAPI 响应 ──> demo.py
 ```
 
-### 1. 安装 *requirements.txt* 内的模块
-### 2. 运行 *server_interface.py* 服务
-启动后会同时开启：
-- FastAPI 接口服务：默认 `http://127.0.0.1:60001`
-- WebSocket 服务：默认 `ws://127.0.0.1:8765`
+## 环境与启动
 
-如需修改端口，可以直接在 `server_interface.py` 里调整 API 端口和 ws 端口。
+项目默认使用 Python 3.12。建议在虚拟环境中安装依赖并启动：
 
-### 3. 打开浏览器，对要导出的内部方法位置打断点，并注入 *WebSocketClient.js*
-例如加密、解密、签名参数生成位置。
+```powershell
+& "D:\codex_data\venv\Scripts\Activate.ps1"
+python -m pip install -r requirements.txt
+python server_interface.py
+```
 
-### 4. 在 *WebSocketClient.js* 里修改导出逻辑
-主要修改 `onmessageCallback` 里的处理逻辑，根据服务端传来的 `types` 调用浏览器页面内部方法。
+默认服务地址：
 
-这个函数就是自定义导出方法的位置。`types` 用来区分要调用哪个浏览器内部方法，`i`、`t` 等字段是从 FastAPI 接口传进来的自定义参数，处理完成后必须带着原来的 `task_id` 返回结果。
+- FastAPI：`http://127.0.0.1:60001`
+- WebSocket：`ws://127.0.0.1:8765`
+
+## 浏览器注册与连接
+
+先将 `WebSocketClient.js` 注入目标页面。注册入口为全局函数 `注册(name, value, kind?)`。
+
+### 注册全局方法
 
 ```js
-onmessageCallback(event){
-    // 要操作的加密或解密方法，按自己的项目逻辑修改这里
-    console.log('%cWS接收到的信息执行处理', 'padding: 3px; border-radius: 7px; color: rgb(255, 255, 255); background-color: rgb(0, 158, 61);', event.data);
-    const task = JSON.parse(event.data);
-    const { task_id, ...args } = task;
+注册("btoa-1", btoa);
+```
 
-    // ======== 自定义导出方法逻辑 ========
-    var encrypted = null;
-    if (args.types === 'X-Bogus'){
-        encrypted = yn(args.i, args.t);
-    } else if (args.types === 'X-Gnarly'){
-        encrypted = bn(args.i, args.t);
-    } else if (args.types === 'sign'){
-        encrypted = Qd("mark=LP&version=1.0&expire_time=" + parseInt(+new Date() / 1000));
-    }
+方法按数组参数调用，因而固定参数和可变参数都可以使用：
 
-    this.ws.send(JSON.stringify({ task_id, result: encrypted }));
+```js
+// 固定两个参数
+注册("format-2", (left, right) => `${left}:${right}`, "方法");
+
+// 可变参数：调用时传入的 args 数量不受限制
+注册("join-many", (...parts) => parts.join("|"), "方法");
+```
+
+全局方法也可以用表达式注册；表达式在每次 RPC 调用时重新求值，因此全局函数被替换后会调用当前版本。需要指定接收者的对象方法请先使用 `bind` 绑定：
+
+```js
+注册("btoa-live", "window.btoa", "方法");
+```
+
+### 注册动态参数
+
+字符串表达式在每次读取时重新求值：
+
+```js
+注册("innerHeight-1", "window.innerHeight");
+```
+
+也可以显式标注类型：
+
+```js
+注册("innerHeight-1", "window.innerHeight", "参数");
+```
+
+### 注册断点作用域中的闭包
+
+暂停在目标函数断点时，在 DevTools Console 当前调用帧中执行注册。闭包方法传函数引用；闭包参数传 getter，后续每次读取都会重新访问变量，而不是读取注册时的快照：
+
+```js
+注册("closure-method", localMethod, "方法");
+注册("closure-token", () => token, "参数");
+```
+
+确认注册完成后放行断点。普通字符串表达式在页面全局作用域求值，无法访问闭包局部变量；读取闭包值必须使用当前暂停调用帧中创建的 getter。
+
+### 连接 WebSocket
+
+```js
+$s_ws = new WebSocketClient(
+  "ws://localhost:8765?client_id=xiaomuge&project_type=tiktok"
+);
+```
+
+注册可以在建立连接前或连接后执行。新连接会同步完整接口目录；连接后新增或覆盖注册项也会重新同步。服务端可通过下面的 GET 接口查看已同步目录：
+
+```text
+GET http://127.0.0.1:60001/registry?client_id=xiaomuge&project_type=tiktok
+```
+
+## FastAPI 调用方式
+
+所有方法参数都通过 `args` 数组传递，服务端不依赖函数声明参数个数，支持固定参数、默认参数及 `...rest` 可变参数。
+
+### GET：读取动态参数
+
+```text
+GET /encrypt_get?client_id=xiaomuge&project_type=tiktok&rpc_action=get&name=innerHeight-1
+```
+
+### GET：调用方法
+
+GET 的 `args` 是 JSON 数组字符串：
+
+```text
+GET /encrypt_get?client_id=xiaomuge&project_type=tiktok&rpc_action=call&name=btoa-1&args=[%22hello%22]
+```
+
+### POST：调用固定参数或可变参数方法
+
+```http
+POST /encrypt_post?client_id=xiaomuge&project_type=tiktok
+Content-Type: application/json
+```
+
+```json
+{
+  "rpc_action": "call",
+  "name": "join-many",
+  "args": ["hello", "browser", "rpc"]
 }
 ```
 
-### 5. 注入完成后，放开 debugger，然后连接 ws
-```js
-// client_id - 用户/客户端 （标识）
-// project_type - 项目类型 （注册 - 支持一个用户注册多个项目类型）
-$s_ws = new WebSocketClient('ws://localhost:8765?client_id=xiaomuge&project_type=tiktok');
-```
-### 6. 连接成功后，通过 FastAPI 调用浏览器内部方法
-GET 示例：
-```
-// client_id - 用户/客户端（使用已注册过的）
-// project_type - 项目类型 （使用已注册过的）
-// types 、i、t 都属于自定义的传参内容
-http://127.0.0.1:60001/encrypt_get?client_id=xiaomuge&project_type=tiktok&types=X-Bogus&i=msToken=你的参数&t={}
-```
+可运行示例见 `demo.py`。运行前请先在目标浏览器注册示例中使用的 `btoa-1`、`join-many` 和 `innerHeight-1`，并连接 WebSocket 服务。
 
-POST 示例见 `demo.py`，接口为：
+## 兼容性
+
+旧版自定义任务仍可通过 `types` 字段进入 `WebSocketClient.js` 的兼容逻辑，例如 `X-Bogus`、`X-Gnarly` 和 `sign`。新注册机制建议使用 `rpc_action`、`name` 和 `args`，新旧请求可以逐步迁移。
+
+## 项目结构
+
 ```text
-http://127.0.0.1:60001/encrypt_post?client_id=xiaomuge&project_type=tiktok
+simplified-rpc/
+├── WebSocketClient.js   # 浏览器端接口注册、WebSocket 通信和任务分发
+├── server_interface.py  # WebSocket 服务、接口目录与 FastAPI GET/POST
+├── demo.py              # Python GET/POST 调用示例
+├── .gitignore            # 忽略 Python 缓存和本地虚拟环境
+├── tests/
+│   ├── test_server_interface.py  # 服务端接口与路由测试
+│   └── websocket_client.test.js  # 浏览器注册与调用测试
+├── requirements.txt     # Python 依赖
+└── README.md            # 使用说明、协议和项目结构
 ```
 
-### 7. 返回的数据
-`{'status': 'ok', 'msg': 'DFSzswVLUHydUWXFCuJl7z/Rssy6'}`
+## 测试
 
-`{'status': 'ok', 'msg': 'MC4tQC4uN9iMvo21zGKkpJofgT-9NBaXLjfvbc4Wft0gh1AzF5LLdVF8Yh14rnmzSjZ9jLJUuOkFSancg8GBrHbWclYE-7h7OL/pp-I4Nmbt0OItg/jHwpsjkoklzFAbkrKX98t1XRTU5j7SBbBdoApJ85B0GuUsFOT2Mu9E-lE0RIw8Y7jke-cpysePDiBDvyXK7nf/g0GC9N6u1kVzPxmDLahJ5vH8QdFcpBI29t3Z12ZsCGnoV5sqk0Z2BiDWdWKLtxektD-T'}`
+```powershell
+node --test tests/websocket_client.test.js
+& "D:\codex_data\venv\Scripts\python.exe" -m unittest discover -s tests -v
+```
 
-### 8. 注意事项
-- `client_id` 和 `project_type` 必须和浏览器 ws 连接时注册的一致。
-- `types` 是自定义方法标识，需要和 `WebSocketClient.js` 的 `onmessageCallback` 判断逻辑一致。
-- 如果在局域网使用，请注意端口暴露风险；该工具默认没有鉴权，建议仅在可信环境里使用。
+## 安全与限制
 
-### 9. 操作如下
-<img src="https://raw.githubusercontent.com/xiaomuge898/xiaomuge898/refs/heads/main/simplified-rpc-img/1.png" width="800" />
-<img src="https://raw.githubusercontent.com/xiaomuge898/xiaomuge898/refs/heads/main/simplified-rpc-img/2.png" width="800" />
-<img src="https://raw.githubusercontent.com/xiaomuge898/xiaomuge898/refs/heads/main/simplified-rpc-img/3.png" width="800" />
-<img src="https://raw.githubusercontent.com/xiaomuge898/xiaomuge898/refs/heads/main/simplified-rpc-img/4.png" width="800" />
-<img src="https://raw.githubusercontent.com/xiaomuge898/xiaomuge898/refs/heads/main/simplified-rpc-img/5.png" width="800" />
-<img src="https://raw.githubusercontent.com/xiaomuge898/xiaomuge898/refs/heads/main/simplified-rpc-img/6.png" width="800" />
-<img src="https://raw.githubusercontent.com/xiaomuge898/xiaomuge898/refs/heads/main/simplified-rpc-img/2026-01-27_19-31-08.gif" width="1200" />
+- 当前 FastAPI 和 WebSocket 服务没有鉴权；不要直接暴露到不可信网络。
+- 字符串表达式通过动态代码执行实现；若页面 CSP 禁止 `unsafe-eval`，表达式注册可能不可用，此时可传入函数引用/getter。请只注册可信表达式，不要让不可信调用方控制注册内容。
+- 闭包函数和 getter 依赖注册时的浏览器 JavaScript 执行上下文；刷新页面后需要重新注入、注册并连接。
+- 服务端接口目录只包含名称和类型元数据，不包含函数实现、闭包变量或参数签名。
+- WebSocket 任务默认等待浏览器响应最多 10 秒。
