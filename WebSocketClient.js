@@ -146,9 +146,6 @@ class WebSocketClient {
             let result;
             if (task.rpc_action === "call" || task.rpc_action === "get") {
                 result = await this.executeRegisteredApi(task);
-            } else {
-                // 兼容旧版 types 自定义分支。
-                result = this.executeLegacyTask(task);
             }
             this.sendTaskResponse(socket, { task_id: task.task_id, result });
         } catch (error) {
@@ -202,19 +199,6 @@ class WebSocketClient {
             throw new TypeError(`「${name}」当前解析结果不是可调用方法`);
         }
         return await method.apply(globalThis, args);
-    }
-
-    /** 保留旧项目按 types 分发的逻辑，便于渐进迁移。 */
-    executeLegacyTask(task) {
-        let result = null;
-        if (task.types === "X-Bogus") {
-            result = yn(task.i, task.t);
-        } else if (task.types === "X-Gnarly") {
-            result = bn(task.i, task.t);
-        } else if (task.types === "sign") {
-            result = Qd(`mark=LP&version=1.0&expire_time=${parseInt(Date.now() / 1000, 10)}`);
-        }
-        return result;
     }
 
     close() {

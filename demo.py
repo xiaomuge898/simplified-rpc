@@ -7,8 +7,8 @@ import requests
 
 API_BASE = "http://127.0.0.1:60001"
 CLIENT_PARAMS = {
-    "client_id": "xiaomuge",
-    "project_type": "tiktok",
+    "client_id": "xiaomuge",   # 客户ID
+    "project_type": "geetest",   # 类型
 }
 TIMEOUT_SECONDS = 15
 
@@ -75,4 +75,3 @@ if __name__ == "__main__":
     print("已注册接口:", get_registered_interfaces())
     print("GET 动态参数:", get_dynamic_parameter())
     print("GET 固定参数方法:", call_fixed_method_with_get())
-    print("POST 可变参数方法:", call_variadic_method_with_post())

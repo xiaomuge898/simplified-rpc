@@ -24,7 +24,6 @@ Python demo.py
 项目默认使用 Python 3.12。建议在虚拟环境中安装依赖并启动：
 
 ```powershell
-& "D:\codex_data\venv\Scripts\Activate.ps1"
 python -m pip install -r requirements.txt
 python server_interface.py
 ```
@@ -134,9 +133,6 @@ Content-Type: application/json
 
 可运行 Python 调用示例见 `demo.py`。浏览器注入与注册测试台见 `demos/rpc_test.html`。打开该 HTML 文件后，页面会在本地测试 iframe 中加载内嵌的 `WebSocketClient.js`，支持注入本地 `.js` 文件、调用 `register` 注册全局方法/参数、验证闭包 getter 与闭包方法，并直接本地执行已注册 API 进行加解密测试。该测试台不连接 WebSocket、不调用 FastAPI，也无需启动 HTML 服务。
 
-## 兼容性
-
-旧版自定义任务仍可通过 `types` 字段进入 `WebSocketClient.js` 的兼容逻辑，例如 `X-Bogus`、`X-Gnarly` 和 `sign`。新的 API 调用机制建议使用 `rpc_action`、`name` 和 `args`，新旧请求可以逐步迁移。
 
 ## 项目结构
 
