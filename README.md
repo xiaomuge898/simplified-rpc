@@ -40,6 +40,9 @@ python server_interface.py
 > `chrome.exe --disable-web-security --user-data-dir="D:\chrome-cors-test-profile"`
 > 该参数会降低浏览器安全性，仅用于可信的本地测试页面；不要用该配置进行日常浏览或访问不可信网站。正式修复应优先正确配置服务端 CORS。
 
+> [!TIP]
+> 若目标页面的内容安全策略（CSP）阻止了调试所需脚本，可在 Chrome 中安装并临时启用以下任一扩展：[CSP Unblock](https://chromewebstore.google.com/detail/csp-unblock/lkbelpgpclajeekijigjffllhigbhobd) 或 [Allow CSP](https://chromewebstore.google.com/detail/allow-csp-content-securit/hnojoemndpdjofcdaonbefcfecpjfflh)。CSP 绕过会削弱页面安全防护；请仅对可信测试页面使用，并在独立浏览器配置中启用，调试后关闭或移除扩展。若只是动态表达式被 `unsafe-eval` 禁止，也可改用函数引用/getter，详见“安全与限制”。
+
 ## 浏览器 register 与连接
 
 先将 `WebSocketClient.js` 注入目标页面。全局 API 为 `register(name, value, kind?)`。
