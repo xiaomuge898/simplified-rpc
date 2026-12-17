@@ -9,7 +9,7 @@ API_BASE = "http://127.0.0.1:60001"
 # client_id / project_type 必须与浏览器 WebSocket 连接参数一致；运行前先注册下方使用的 API。
 CLIENT_PARAMS = {
     "client_id": "xiaomuge",   # 客户端ID
-    "project_type": "rpc_test2"   # 项目类型（可以网站域名代替）
+    "project_type": "rpc_test"   # 项目类型（可以网站域名代替）
 }
 TIMEOUT_SECONDS = 15
 

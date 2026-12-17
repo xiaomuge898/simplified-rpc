@@ -50,7 +50,7 @@ $s_ws = new WebSocketClient(
 );
 ```
 
-注意：`client_id` 和 `project_type` 必须与浏览器 WebSocket URL 以及 Python 请求中的值完全一致。下方示例中的 `rpc_test`、`tiktok` 等是示例标识；`demo.py` 当前默认使用 `rpc_test2`，实际运行时请按浏览器连接参数统一修改。
+注意：`client_id` 和 `project_type` 必须与浏览器 WebSocket URL 以及 Python 请求中的值完全一致。下方示例中的 `rpc_test`、`tiktok` 等是示例标识；`demo.py` 当前默认使用 `rpc_test`，实际运行时请按浏览器连接参数统一修改。
 
 ### register getter 参数注册导出（全局/闭包参数）
 适用于将 getter 注册为 parameter；每次通过接口读取时才会执行 getter 并取得最新值，不会主动推送变化。闭包变量必须在能够访问该变量的暂停调用帧中执行 register；全局环境也可以使用。
