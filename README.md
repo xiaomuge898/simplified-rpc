@@ -35,6 +35,11 @@ python server_interface.py
 - FastAPI：`http://127.0.0.1:60001`
 - WebSocket：`ws://127.0.0.1:8765`
 
+> [!TIP]
+> 本地调试时，若浏览器请求受到 CORS 跨域限制，可使用 Chrome 启动参数 `--disable-web-security` 临时不强制执行同源策略；此参数需同时指定独立用户数据目录，例如：
+> `chrome.exe --disable-web-security --user-data-dir="D:\chrome-cors-test-profile"`
+> 该参数会降低浏览器安全性，仅用于可信的本地测试页面；不要用该配置进行日常浏览或访问不可信网站。正式修复应优先正确配置服务端 CORS。
+
 ## 浏览器 register 与连接
 
 先将 `WebSocketClient.js` 注入目标页面。全局 API 为 `register(name, value, kind?)`。
