@@ -6,6 +6,8 @@
 
 方法函数和闭包只保存在浏览器内存中，**不会传到服务端**。服务端仅保存已暴露 API 的名称与类型，用于目录查询和请求校验。
 
+浏览器通过 `WebSocketClient.js` 与 `server_interface.py` 通信；注册后，Python 可通过服务端接口读取参数或调用方法。`/registry` 只返回已注册接口的名称和类型，不会返回参数值、函数实现或参数签名。`server_interface.py` 负责在 Python 客户端与浏览器之间转发请求。
+
 ## 通信流程
 
 ```text
@@ -36,6 +38,152 @@ python server_interface.py
 ## 浏览器 register 与连接
 
 先将 `WebSocketClient.js` 注入目标页面。全局 API 为 `register(name, value, kind?)`。
+
+调用 `register` 进行注册：`name` 是注册名称，`value` 是方法或参数，`kind` 是类型标记 `method` 或 `parameter`。
+
+```js
+// WebSocketClient.js 注入到页面后，需要用ws建立链接
+// client_id=xiaomuge       # 客户端ID
+// project_type=rpc_test    # 项目类型（可以网站域名代替）
+$s_ws = new WebSocketClient(
+  "ws://localhost:8765?client_id=xiaomuge&project_type=rpc_test"
+);
+```
+
+注意：`client_id` 和 `project_type` 必须与浏览器 WebSocket URL 以及 Python 请求中的值完全一致。下方示例中的 `rpc_test`、`tiktok` 等是示例标识；`demo.py` 当前默认使用 `rpc_test2`，实际运行时请按浏览器连接参数统一修改。
+
+### register getter 参数注册导出（全局/闭包参数）
+适用于将 getter 注册为 parameter；每次通过接口读取时才会执行 getter 并取得最新值，不会主动推送变化。闭包变量必须在能够访问该变量的暂停调用帧中执行 register；全局环境也可以使用。
+```js
+// 注册一个参数，并命名为 sToken，parameter 代表当前注册的是参数值，仅读取。
+// () => sessionToken，用接口访问时会执行此方法并返回值
+register("sToken", () => sessionToken, "parameter");
+```
+```python
+# 用 python 调用接口实现访问浏览器内的 sessionToken 值
+API_BASE = "http://127.0.0.1:60001"
+CLIENT_PARAMS = {
+    # 客户端ID
+    "client_id": "xiaomuge",
+    # 项目类型（可以网站域名代替）
+    "project_type": "rpc_test"
+}
+response = requests.get(
+    f"{API_BASE}/encrypt_get",
+    params={
+        **CLIENT_PARAMS,
+        # 使用 GET 接口读取 parameter 类型的注册值
+        "rpc_action": "get",
+        # 访问注册的参数名称
+        "name": "sToken"
+    }
+)
+print(response.json())
+# 返回结果：{'status': 'ok', 'msg': 'tk-0172-a13f'}
+```
+
+### register 动态参数值注册导出（全局参数）
+适用于在全局作用域中读取一个值；表达式会在每次接口读取时重新求值。如果引用的全局变量不存在或表达式执行失败，接口会返回 `status: error`，而不是空值；此方式不能读取闭包局部变量。
+```js
+// 注册一个参数，并命名为 innerH，parameter 代表当前注册的是参数值，仅读取。
+// "window.innerHeight"，用接口访问时会动态在全局环境内执行此方法并返回值
+register("innerH", "window.innerHeight", "parameter");
+```
+```python
+# 用 python 调用接口实现访问浏览器内的 window.innerHeight 值
+API_BASE = "http://127.0.0.1:60001"
+response = requests.get(
+    f"{API_BASE}/encrypt_get",
+    params={
+        **CLIENT_PARAMS,
+        # 使用 GET 接口读取 parameter 类型的注册值
+        "rpc_action": "get",
+        # 访问注册的参数名称
+        "name": "innerH"
+    }
+)
+print(response.json())
+# 返回结果：{'status': 'ok', 'msg': 799}
+```
+
+
+### register 函数引用方式注册方法（全局/闭包方法）
+```js
+// 注册一个方法，并命名为 makeSKey，method 代表当前注册的是方法，支持传参执行。
+// 靶场中的 makeSessionKey 是闭包方法；需在能够访问它的暂停调用帧中执行此注册语句。
+register("makeSKey", makeSessionKey, "method");
+```
+```python
+# 用 python 调用接口实现访问浏览器内的 makeSessionKey 函数方法
+API_BASE = "http://127.0.0.1:60001"
+CLIENT_PARAMS = {
+    "client_id": "xiaomuge",  # 客户端ID
+    "project_type": "rpc_test",  # 项目类型（可以网站域名代替）
+}
+response = requests.post(
+    f"{API_BASE}/encrypt_post",
+    params=CLIENT_PARAMS,
+    json={
+        "rpc_action": "call",
+        # method 类型都可以通过 GET 或 POST 调用；参数较多时建议使用 POST
+        "name": "makeSKey",
+        # 对注册的方法进行传参调用（支持多参数）
+        "args": [4]
+    }
+)
+print(response.json())
+# 返回结果：{'status': 'ok', 'msg': 'sk-v004-7c29'}
+```
+
+
+### register 动态方法注册导出（全局方法）
+```js
+// 注册一个方法，并命名为 xorE，method 代表当前注册的是方法，支持传参执行。
+// "window.xorEncrypt"，用接口访问时会动态解析并执行此全局方法
+register("xorE", "window.xorEncrypt", "method");
+```
+```python
+# 用 python 调用接口实现访问浏览器内的 window.xorEncrypt 函数方法
+API_BASE = "http://127.0.0.1:60001"
+CLIENT_PARAMS = {
+    # 客户端ID
+    "client_id": "xiaomuge",
+     # 项目类型（可以网站域名代替）
+    "project_type": "rpc_test"
+}
+response = requests.post(
+    f"{API_BASE}/encrypt_post",
+    params=CLIENT_PARAMS,
+    json={
+        "rpc_action": "call",
+        # method 类型都可以通过 GET 或 POST 调用；参数较多时建议使用 POST
+        "name": "xorE",
+        # 对注册的方法进行传参调用（支持多参数）
+        "args": ["NDA9cEVwQJ3BD8", "123456"]
+    }
+)
+print(response.json())
+# 返回结果：{'status': 'ok', 'msg': 'f3dwDlJ2YUJqdwx/eQc='}
+```
+
+
+### 访问已注册的接口
+```python
+# 用 python 调用接口
+API_BASE = "http://127.0.0.1:60001"
+CLIENT_PARAMS = {
+    # 客户端ID
+    "client_id": "xiaomuge",
+     # 项目类型（可以网站域名代替）
+    "project_type": "rpc_test"
+}
+response = requests.get(
+    f"{API_BASE}/registry",
+    params=CLIENT_PARAMS
+)
+print(response.json())
+# 返回结果：{'status': 'ok', 'msg': [{'name': 'b', 'kind': 'parameter'}, {'name': 'sToken', 'kind': 'parameter'}, {'name': 'makeSKey', 'kind': 'method'}, {'name': 'innerHeight-1', 'kind': 'parameter'}, {'name': 'req', 'kind': 'parameter'}, {'name': 'innerH', 'kind': 'parameter'}, {'name': 'xorE', 'kind': 'method'}]}
+```
 
 ### register 全局方法
 
