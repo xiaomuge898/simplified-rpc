@@ -1,5 +1,7 @@
 # 远程调用（RPC）浏览器方法/参数
 
+![Python](https://img.shields.io/badge/Python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776AB?logo=python&logoColor=white)
+
 ## 项目介绍
 
 本项目把浏览器页面中的方法和动态参数临时暴露为本机或局域网可调用的 RPC 接口。浏览器端注入 `WebSocketClient.js`，通过 WebSocket 连接 `server_interface.py`；服务端维护连接与接口目录，并通过 FastAPI 的 GET/POST 接口把 Python 请求转发到浏览器执行。
